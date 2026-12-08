@@ -1,0 +1,1853 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1인칭 신화의 낚시꾼 (First-Person Mythic Angler)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            user-select: none;
+            overflow: hidden;
+            background-color: #0b132b;
+        }
+
+        .font-cinzel {
+            font-family: 'Cinzel', serif;
+        }
+
+        /* custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(217, 119, 6, 0.6);
+            border-radius: 3px;
+        }
+
+        /* Glassmorphic Cards */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(217, 119, 6, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        /* Pulse / Shake Animations */
+        @keyframes reelPulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+            100% { transform: scale(1); }
+        }
+        .reel-active {
+            animation: reelPulse 0.15s infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100 h-screen w-screen relative flex flex-col justify-between overflow-hidden">
+
+    <!-- MAIN FISHING CANVAS (Background & 1st Person View) -->
+    <div id="game-container" class="absolute inset-0 z-0">
+        <canvas id="fishingCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+    </div>
+
+    <!-- TOP HUD OVERLAY -->
+    <header class="relative z-10 w-full p-4 flex justify-between items-start bg-gradient-to-b from-slate-950/90 to-transparent pointer-events-none">
+        <div class="flex flex-col items-start gap-2 pointer-events-auto">
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 bg-slate-900/80 px-4 py-2 rounded-full border border-amber-500/40 shadow-lg">
+                    <i class="fa-solid font-bold fa-coins text-amber-400 text-lg"></i>
+                    <span id="player-gold" class="text-amber-300 font-bold text-lg font-mono">1,000 G</span>
+                </div>
+                <div class="hidden sm:flex items-center gap-2 bg-slate-900/80 px-4 py-2 rounded-full border border-cyan-500/40 shadow-lg">
+                    <i class="fa-solid fa-fish text-cyan-400"></i>
+                    <span id="current-rod-name" class="text-cyan-200 font-semibold text-sm">기본 나무 낚싯대</span>
+                </div>
+            </div>
+
+            <!-- RAID WIDGET BELOW GOLD -->
+            <div id="raid-widget" class="bg-gradient-to-r from-red-950/90 via-rose-950/90 to-slate-900/90 border border-rose-500/50 px-4 py-2.5 rounded-2xl shadow-lg shadow-rose-950/50 flex flex-col gap-2 backdrop-blur-md">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+                        <span class="text-rose-300 font-black text-xs tracking-wider">월드 레이드</span>
+                    </div>
+                    <span class="text-amber-300 text-xs font-mono font-bold bg-slate-950/80 px-2.5 py-0.5 rounded-full border border-amber-500/40">
+                        <i class="fa-solid fa-ticket text-amber-400 mr-1"></i><span id="raid-ticket-count">0</span>장
+                    </span>
+                </div>
+                <div id="raid-timer-banner" class="hidden text-rose-400 text-xs font-black font-mono text-center animate-pulse">
+                    월드 레이드 보스 전투 진행 중!
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-raid-1" class="px-2.5 py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-r from-rose-700 to-red-800 hover:from-rose-600 hover:to-red-700 text-white border border-rose-400/40 shadow transition cursor-pointer">
+                        1. 심연 제왕 레이드
+                    </button>
+                    <button id="btn-raid-2" class="px-2.5 py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-r from-purple-700 to-rose-800 hover:from-purple-600 hover:to-rose-700 text-white border border-purple-400/40 shadow transition cursor-pointer">
+                        2. 우주 포식자 레이드
+                    </button>
+                    <button id="btn-raid-3" class="px-2.5 py-1.5 rounded-xl text-[11px] font-black bg-gradient-to-r from-fuchsia-800 via-purple-900 to-black hover:from-fuchsia-700 hover:to-purple-800 text-fuchsia-200 border border-fuchsia-400/60 shadow-lg shadow-fuchsia-950/60 transition cursor-pointer">
+                        3. 우주를 삼킨자
+                    </button>
+                </div>
+                <p id="raid-req-desc" class="text-[10px] text-slate-400">1·2번: 용의 비늘 이상 | 3번: 시간의 균열 로드 이상 + 티켓 1장</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap justify-end items-center gap-2 sm:gap-3 pointer-events-auto">
+            <button id="btn-world-switch" class="hidden bg-gradient-to-r from-lime-600 to-emerald-700 hover:from-lime-500 hover:to-emerald-600 text-lime-100 border border-lime-400/60 px-4 py-2 rounded-xl transition font-black text-sm flex items-center gap-2 shadow-lg shadow-lime-950/60">
+                <i class="fa-solid fa-radiation text-lime-300 animate-spin-slow"></i> <span id="world-switch-text">방사능 바다 이동</span>
+            </button>
+            <button id="btn-relic" class="bg-gradient-to-r from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 text-teal-200 border border-teal-400/50 px-4 py-2 rounded-xl transition font-bold text-sm flex items-center gap-2 shadow-lg shadow-teal-950/50">
+                <i class="fa-solid fa-gem"></i> <span>유물 만들기</span>
+            </button>
+            <button id="btn-codex" class="bg-slate-800/80 hover:bg-slate-700 text-amber-400 hover:text-amber-300 border border-amber-500/40 px-4 py-2 rounded-xl transition font-bold text-sm flex items-center gap-2 shadow-md">
+                <i class="fa-solid fa-book-bookmark"></i> <span class="hidden sm:inline">전설 도감</span>
+            </button>
+            <button id="btn-forge" class="bg-gradient-to-r from-purple-700 to-indigo-800 hover:from-purple-600 hover:to-indigo-700 text-purple-200 border border-purple-400/50 px-5 py-2 rounded-xl transition font-bold text-sm flex items-center gap-2 shadow-lg shadow-purple-950/50">
+                <i class="fa-solid fa-hammer"></i> <span>우주의 대장간</span>
+            </button>
+            <button id="btn-shop" class="bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white border border-amber-400/50 px-5 py-2 rounded-xl transition font-bold text-sm flex items-center gap-2 shadow-lg shadow-amber-900/40">
+                <i class="fa-solid fa-store"></i> <span>우주의 상점</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MID HUD: FISHING TENSION & ACTION PROMPTS -->
+    <main class="relative z-10 flex-1 flex flex-col justify-center items-center pointer-events-none px-4">
+        
+        <!-- Casting Instruction Prompt -->
+        <div id="cast-prompt" class="bg-slate-950/70 border border-amber-500/30 backdrop-blur-md px-6 py-4 rounded-2xl text-center shadow-2xl transition-all duration-300 transform scale-100">
+            <p class="text-amber-400 font-bold text-lg mb-1 animate-pulse"><i class="fa-solid fa-hand-pointer mr-2"></i>클릭 또는 터치하여 찌 던지기</p>
+            <p class="text-slate-400 text-xs">신화 속 고대어가 서식하는 미지의 수역입니다.</p>
+        </div>
+
+        <!-- Waiting Bite Indicator -->
+        <div id="waiting-prompt" class="hidden bg-slate-950/80 border border-cyan-500/40 backdrop-blur-md px-6 py-3 rounded-2xl text-center shadow-xl">
+            <p class="text-cyan-300 font-semibold text-sm flex items-center gap-2">
+                <i class="fa-solid fa-spinner animate-spin"></i> 수면 아래의 입질을 기다리는 중...
+            </p>
+        </div>
+
+        <!-- Reeling Tension Gauge UI (찌 느낌표가 잘 보이도록 화면 아래쪽에 배치) -->
+        <div id="reeling-ui" class="hidden w-full max-w-md glass-panel p-5 rounded-3xl flex flex-col items-center gap-3 border-2 border-amber-500/50 shadow-2xl pointer-events-auto mt-auto mb-6">
+            <div class="flex justify-between w-full items-center">
+                <span id="target-fish-rarity" class="px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest bg-slate-800 text-amber-400 border border-amber-500/30">
+                    입질 감지됨!
+                </span>
+                <span class="text-xs text-slate-300 font-bold">인내력 게이지</span>
+            </div>
+
+            <!-- Tension Bar -->
+            <div class="w-full bg-slate-950 h-7 rounded-2xl border border-slate-700/80 p-1 relative overflow-hidden shadow-inner">
+                <div id="tension-fill" class="h-full bg-gradient-to-r from-cyan-500 via-amber-400 to-rose-500 rounded-xl transition-all duration-75 w-0 shadow-lg"></div>
+                <div class="absolute inset-0 flex justify-center items-center font-black text-xs text-white drop-shadow-[0_1.2px_1.2px_rgba(0,0,0,0.8)]">
+                    <span id="tension-val">0</span> / <span id="tension-max">100</span>
+                </div>
+            </div>
+
+            <!-- Action Button & Reel Text positioned further down -->
+            <div class="w-full flex flex-col items-center gap-1.5 mt-1">
+                <button id="btn-reel" class="w-full py-3.5 bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-lg rounded-2xl shadow-xl border border-amber-300 transition-all active:scale-95 flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-arrows-spin text-xl animate-spin-slow"></i> 릴 감기 (REEL)
+                </button>
+                <p class="text-slate-400 text-[11px] font-semibold tracking-tight">[ ENTER / CLICK / SPACE 를 누르세요 ]</p>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- BOTTOM FOOTER INFO -->
+    <footer class="relative z-10 w-full p-4 flex justify-between items-end pointer-events-none">
+        <div class="bg-slate-900/80 border border-slate-700/50 backdrop-blur-md px-4 py-2 rounded-xl text-xs text-slate-400">
+            <span class="text-amber-400 font-bold">TIP:</span> 고급 로드를 장착하면 탄성(Elasticity)이 높아져 대형어의 저항을 쉽게 압도합니다.
+        </div>
+
+        <!-- 오른쪽 아래 어망 버튼 -->
+        <button id="btn-fishnet" class="pointer-events-auto bg-gradient-to-r from-cyan-700 to-blue-800 hover:from-cyan-600 hover:to-blue-700 text-cyan-100 border border-cyan-400/50 px-5 py-3 rounded-2xl transition font-bold text-sm flex items-center gap-2.5 shadow-xl shadow-cyan-950/60">
+            <i class="fa-solid fa-bucket text-cyan-300 text-lg"></i>
+            <span>어망</span>
+            <span id="fishnet-count" class="bg-slate-950/80 text-cyan-300 px-2 py-0.5 rounded-full text-xs font-mono border border-cyan-500/40">0</span>
+        </button>
+    </footer>
+
+    <!-- MODAL 1: CATCH RESULT MODAL (First Person Showcase) -->
+    <div id="modal-result" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl hidden flex justify-center items-center p-4">
+        <div class="max-w-md w-full glass-panel rounded-3xl p-6 border-2 border-amber-500/60 text-center flex flex-col items-center gap-4 relative animate-bounce-short">
+            <div class="text-amber-400 text-xs font-black tracking-widest uppercase bg-amber-500/10 px-4 py-1 rounded-full border border-amber-500/30">NEW CATCH RECORD!</div>
+            
+            <div id="result-fish-icon" class="w-32 h-32 flex justify-center items-center text-7xl my-2 text-amber-400 drop-shadow-[0_0_25px_rgba(245,158,11,0.6)] animate-pulse">
+                <i class="fa-solid fa-fish-fins"></i>
+            </div>
+
+            <div>
+                <h2 id="result-fish-name" class="text-2xl font-black text-white mb-1">크라켄의 새끼</h2>
+                <span id="result-fish-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">신화 등급</span>
+            </div>
+
+            <p id="result-fish-desc" class="text-slate-300 text-xs leading-relaxed px-2 py-2 bg-slate-900/60 rounded-xl border border-slate-800">
+                심해의 파도 속에서 수천 년 동안 숨어 살던 괴수. 붉은 빛이 감도는 비늘을 가졌습니다.
+            </p>
+
+            <div class="w-full grid grid-cols-2 gap-3 my-1">
+                <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+                    <p class="text-slate-400 text-[10px]">체장 (Length)</p>
+                    <p id="result-fish-size" class="text-cyan-300 font-bold text-sm">142.5 cm</p>
+                </div>
+                <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+                    <p class="text-slate-400 text-[10px]">판매 가치</p>
+                    <p id="result-fish-gold" class="text-amber-400 font-bold text-sm">2,500 G</p>
+                </div>
+            </div>
+
+            <div class="w-full grid grid-cols-2 gap-3 mt-1">
+                <button id="btn-sell-now" class="py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-sm rounded-xl transition shadow-lg shadow-amber-500/30">
+                    <i class="fa-solid fa-coins mr-1"></i> 파시겠습니까?
+                </button>
+                <button id="btn-save-fish" class="py-3.5 bg-gradient-to-r from-cyan-600 to-blue-700 hover:from-cyan-500 hover:to-blue-600 text-white font-black text-sm rounded-xl transition shadow-lg shadow-cyan-500/30 border border-cyan-400/40">
+                    <i class="fa-solid fa-bucket mr-1"></i> 저장하시겠습니까?
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: FISH NET MODAL (어망 보관함) -->
+    <div id="modal-fishnet" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex justify-center items-center p-4">
+        <div class="max-w-3xl w-full glass-panel rounded-3xl p-6 border border-cyan-500/50 flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-cyan-800/60">
+                <div>
+                    <h3 class="text-xl font-bold text-cyan-300 flex items-center gap-2">
+                        <i class="fa-solid fa-bucket text-cyan-400"></i> 나의 어망 보관함
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">저장된 물고기를 클릭하면 판매 확인 버튼이 나타납니다. (대장간/유물 재료로도 사용 가능)</p>
+                </div>
+                <button id="btn-close-fishnet" class="text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- 선택된 물고기 판매 확인 패널 -->
+            <div id="fishnet-sell-panel" class="hidden mb-4 p-4 rounded-2xl bg-slate-900/90 border border-amber-500/50 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3">
+                    <div id="selected-net-icon" class="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-2xl text-amber-400">
+                        <i class="fa-solid fa-fish"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="selected-net-badge" class="text-[10px] px-2 py-0.5 rounded-full text-white font-bold bg-slate-700">일반</span>
+                            <h4 id="selected-net-name" class="font-bold text-white text-sm">물고기 이름</h4>
+                        </div>
+                        <p id="selected-net-info" class="text-xs text-slate-400 mt-0.5">체장: 0cm | 판매가: 0 G</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <button id="btn-confirm-sell-net" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs shadow-lg transition">
+                        <i class="fa-solid fa-coins mr-1"></i> 파시겠습니까?
+                    </button>
+                    <button id="btn-cancel-sell-net" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition">
+                        취소
+                    </button>
+                </div>
+            </div>
+
+            <div id="fishnet-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 overflow-y-auto pr-2 flex-1">
+                <!-- Saved fishes injected dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: SHOP MODAL (우주의 상점) -->
+    <div id="modal-shop" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex justify-center items-center p-4">
+        <div class="max-w-3xl w-full glass-panel rounded-3xl p-6 border border-amber-500/50 flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-amber-800/60">
+                <div>
+                    <h3 class="text-xl font-bold text-amber-300 flex items-center gap-2">
+                        <i class="fa-solid fa-store text-amber-400"></i> 우주의 상점
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">강력한 탄성과 특수 능력을 지닌 낚싯대를 구매하세요.</p>
+                </div>
+                <button id="btn-close-shop" class="text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div id="shop-rod-list" class="overflow-y-auto space-y-3 pr-2 flex-1">
+                <!-- Shop Rod List injected dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2.5: FORGE MODAL (우주의 대장간) -->
+    <div id="modal-forge" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex justify-center items-center p-4">
+        <div class="max-w-3xl w-full glass-panel rounded-3xl p-6 border border-purple-500/50 flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-purple-800/60">
+                <div>
+                    <h3 class="text-xl font-bold text-purple-300 flex items-center gap-2">
+                        <i class="fa-solid fa-hammer text-purple-400"></i> 우주의 대장간
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">전설 등급 이상의 물고기 재료로 우주급 로드를 제작하세요.</p>
+                </div>
+                <button id="btn-close-forge" class="text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div id="forge-rod-list" class="overflow-y-auto space-y-3 pr-2 flex-1">
+                <!-- Forge Craftable Rod List injected dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2.8: RELIC MODAL (유물 만들기) -->
+    <div id="modal-relic" class="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md hidden flex justify-center items-center p-4">
+        <div class="max-w-2xl w-full glass-panel rounded-3xl p-6 border border-teal-500/50 flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-teal-800/60">
+                <div>
+                    <h3 class="text-xl font-bold text-teal-300 flex items-center gap-2">
+                        <i class="fa-solid fa-gem text-teal-400"></i> 고대 유물 제단
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">신화 등급 이상의 물고기로 영구적인 특별 효과 유물을 제작/장착하세요.</p>
+                </div>
+                <button id="btn-close-relic" class="text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div id="relic-list" class="overflow-y-auto space-y-3 pr-2 flex-1">
+                <!-- Relics injected dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: CODEX MODAL -->
+    <div id="modal-codex" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md hidden flex justify-center items-center p-4">
+        <div class="max-w-3xl w-full glass-panel rounded-3xl p-6 border border-amber-500/40 flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-800">
+                <div>
+                    <h3 class="text-xl font-bold text-amber-400 flex items-center gap-2">
+                        <i class="fa-solid fa-book-bookmark"></i> 신화 & 고대어 도감
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">수집률: <span id="codex-progress" class="text-amber-300 font-bold">0 / 0</span></p>
+                </div>
+                <button id="btn-close-codex" class="text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div id="codex-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-2 flex-1">
+                <!-- Codex Items injected dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: ENDING & NEW WORLD UNLOCK MODAL -->
+    <div id="modal-ending" class="fixed inset-0 z-50 bg-black/95 backdrop-blur-2xl hidden flex justify-center items-center p-4">
+        <div class="max-w-lg w-full glass-panel rounded-3xl p-8 border-2 border-lime-400/70 text-center flex flex-col items-center gap-5 shadow-[0_0_60px_rgba(132,204,22,0.35)]">
+            <div class="px-4 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/50 text-fuchsia-300 text-xs font-black tracking-widest uppercase">
+                COSMIC ENDING ACHIEVED
+            </div>
+            <div class="text-6xl text-lime-400 drop-shadow-[0_0_25px_rgba(163,230,53,0.8)]">
+                <i class="fa-solid fa-radiation"></i>
+            </div>
+            <h2 class="text-3xl font-black text-white">우주를 삼킨자 토벌 완료!</h2>
+            <p class="text-slate-300 text-sm leading-relaxed">
+                당신은 우주의 종말을 불러오던 절대적 존재 <span class="text-fuchsia-400 font-bold">[우주를 삼킨자]</span>를 낚아 올리며 1부 신화의 엔딩을 달성했습니다!<br><br>
+                이제 차원의 균열 너머, 모든 생명체가 변이된 극한의 새로운 세계 <span class="text-lime-400 font-black">[방사능 바다]</span>가 열립니다.
+            </p>
+            <div class="w-full bg-slate-900/90 border border-lime-500/40 rounded-2xl p-4 text-left text-xs text-slate-300 space-y-1.5">
+                <p class="text-lime-400 font-bold"><i class="fa-solid fa-circle-check mr-1"></i> 방사능 바다 해금 특전:</p>
+                <p>• 기본 낚싯대: <span class="text-cyan-300 font-bold">심연의 레비아탄 헌터</span> 자동 지급 및 장착</p>
+                <p>• 우주의 상점: 레비아탄 헌터를 초월하는 <span class="text-amber-300 font-bold">방사능 전용 로드 10종</span> 해금</p>
+                <p>• 출현 어종: 최소 <span class="text-purple-400 font-bold">에픽</span> 등급부터 시작, 시크릿 최대 게이지 <span class="text-rose-400 font-bold">40,000,000</span></p>
+            </div>
+            <button id="btn-enter-rad-world" class="w-full py-4 rounded-2xl bg-gradient-to-r from-lime-500 via-emerald-500 to-teal-600 hover:from-lime-400 hover:to-teal-500 text-slate-950 font-black text-base shadow-xl shadow-lime-500/30 transition">
+                방사능 바다로 출항하기 <i class="fa-solid fa-arrow-right ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Synthesizer Web Audio API sound generator
+        class AudioSystem {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playCast() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.3);
+            }
+
+            playSplash() {
+                if (!this.ctx) return;
+                const bufferSize = this.ctx.sampleRate * 0.2;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(800, this.ctx.currentTime);
+                filter.frequency.linearRampToValueAtTime(100, this.ctx.currentTime + 0.2);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start();
+            }
+
+            playBite() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, this.ctx.currentTime); // C5
+                osc.frequency.setValueAtTime(659.25, this.ctx.currentTime + 0.08); // E5
+                osc.frequency.setValueAtTime(783.99, this.ctx.currentTime + 0.16); // G5
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.3);
+            }
+
+            playReel() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150 + Math.random() * 100, this.ctx.currentTime);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.05);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.05);
+            }
+
+            playSuccess() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [261.63, 329.63, 392.00, 523.25, 659.25].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                    gain.gain.setValueAtTime(0.2, now + idx * 0.08);
+                    gain.gain.linearRampToValueAtTime(0.01, now + idx * 0.08 + 0.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.08);
+                    osc.stop(now + idx * 0.08 + 0.3);
+                });
+            }
+        }
+
+        const sound = new AudioSystem();
+
+        // Rarity Definitions
+        const RARITIES = {
+            COMMON: { name: '일반', color: '#94a3b8', bg: 'bg-slate-600', resistance: 1.2, luckReq: 0, baseWeight: 48.0, maxTension: 100 },
+            RARE: { name: '희귀', color: '#38bdf8', bg: 'bg-sky-500', resistance: 2.0, luckReq: 5, baseWeight: 24.0, maxTension: 100 },
+            EPIC: { name: '에픽', color: '#a855f7', bg: 'bg-purple-500', resistance: 3.2, luckReq: 15, baseWeight: 12.0, maxTension: 100 },
+            LEGENDARY: { name: '전설', color: '#f59e0b', bg: 'bg-amber-500', resistance: 4.5, luckReq: 30, baseWeight: 7.0, maxTension: 100 },
+            MYTHIC: { name: '신화', color: '#ef4444', bg: 'bg-red-500', resistance: 6.0, luckReq: 50, baseWeight: 4.5, maxTension: 200 },
+            ANCIENT: { name: '고대', color: '#10b981', bg: 'bg-emerald-500', resistance: 7.5, luckReq: 80, baseWeight: 2.0, maxTension: 300 },
+            EXOTIC: { name: '이국적인', color: '#06b6d4', bg: 'bg-cyan-500', resistance: 8.5, luckReq: 100, baseWeight: 1.5, maxTension: 350 },
+            SECRET: { name: '시크릿', color: '#ec4899', bg: 'bg-pink-500', resistance: 9.8, luckReq: 130, baseWeight: 0.9, maxTension: 400 },
+            BOSS: { name: '보스', color: '#f43f5e', bg: 'bg-rose-600', resistance: 12.0, luckReq: 160, baseWeight: 0.1, maxTension: 600 }
+        };
+
+        // Rod Database
+        const RODS = [
+            { id: 'rod_1', name: '초보자의 낡은 나무 로드', price: 0, power: 3.5, elasticity: 0, luck: 0, perk: 'none', desc: '바닷가 근처에서 주운 평범한 나무 가지.' },
+            { id: 'rod_2', name: '강화 탄성 로드', price: 2000, power: 4.5, elasticity: 1.0, luck: 5, perk: 'none', desc: '유연성이 보강되어 입질을 놓치지 않습니다.' },
+            { id: 'rod_3', name: '중급자용 실버 릴 로드', price: 10000, power: 6.0, elasticity: 2.2, luck: 15, perk: 'silver_soft', desc: '[특수능력] 텐션 감소 저항: 게이지 자연 감소 속도가 20% 감소합니다.' },
+            { id: 'rod_4', name: '포세이돈의 삼지창 로드', price: 45000, power: 8.0, elasticity: 3.8, luck: 35, perk: 'poseidon_surge', desc: '[특수능력] 바다의 파도: 클릭시 텐션 게이지 +3 추가 상승합니다.' },
+            { id: 'rod_5', name: '용의 비늘 아티팩트 로드', price: 150000, power: 11.0, elasticity: 5.5, luck: 70, perk: 'dragon_awe', desc: '[특수능력] 용의 위엄: 물고기 저항력이 40% 크게 약화됩니다.' },
+            { id: 'rod_6', name: '심연의 레비아탄 헌터', price: 500000, power: 15.0, elasticity: 7.5, luck: 130, perk: 'leviathan_slayer', desc: '[특수능력] 심연 사냥꾼: 신화/이국/시크릿 등급 물고기 대상 게이지 획득량 2배!' },
+            // 방사능 바다 해금 후 상점 10종 초월 로드
+            { id: 'rad_rod_1', world: 'RAD', name: '방사능 방호 카본 로드', price: 3000000, power: 180, elasticity: 45, luck: 200, perk: 'leviathan_slayer', desc: '[방사능 초월 1단계] 레비아탄 헌터를 압도하는 고강도 방사능 차폐 로드.' },
+            { id: 'rad_rod_2', world: 'RAD', name: '우라늄 코어 릴 로드', price: 12000000, power: 650, elasticity: 80, luck: 260, perk: 'leviathan_slayer', desc: '[방사능 초월 2단계] 농축 우라늄 동력 릴이 장착된 고출력 낚싯대.' },
+            { id: 'rad_rod_3', world: 'RAD', name: '플루토늄 플라즈마 로드', price: 45000000, power: 2400, elasticity: 140, luck: 340, perk: 'leviathan_slayer', desc: '[방사능 초월 3단계] 플라즈마 장력으로 변이 괴수를 제압합니다.' },
+            { id: 'rad_rod_4', world: 'RAD', name: '체렌코프 푸른 섬광 로드', price: 150000000, power: 8500, elasticity: 250, luck: 430, perk: 'leviathan_slayer', desc: '[방사능 초월 4단계] 수중 방사선 섬광 에너지를 릴 파워로 전환합니다.' },
+            { id: 'rad_rod_5', world: 'RAD', name: '핵융합 리액터 아티팩트', price: 500000000, power: 32000, elasticity: 450, luck: 540, perk: 'leviathan_slayer', desc: '[방사능 초월 5단계] 소형 인공 태양의 출력으로 심해 괴수를 끌어올립니다.' },
+            { id: 'rad_rod_6', world: 'RAD', name: '감마선 폭풍 지배자', price: 1800000000, power: 110000, elasticity: 800, luck: 680, perk: 'leviathan_slayer', desc: '[방사능 초월 6단계] 감마선 폭발의 반동으로 거대 이색 어종을 제압합니다.' },
+            { id: 'rad_rod_7', world: 'RAD', name: '반물질 붕괴 낚싯대', price: 6500000000, power: 380000, elasticity: 1500, luck: 850, perk: 'leviathan_slayer', desc: '[방사능 초월 7단계] 반물질 입자 낚싯줄로 시공간의 저항을 무력화합니다.' },
+            { id: 'rad_rod_8', world: 'RAD', name: '중성자별 펄서 로드', price: 22000000000, power: 1250000, elasticity: 3000, luck: 1100, perk: 'leviathan_slayer', desc: '[방사능 초월 8단계] 초고밀도 중성자별의 중력을 낚싯대 끝에 응축했습니다.' },
+            { id: 'rad_rod_9', world: 'RAD', name: '초차원 퀀텀 싱귤래리티', price: 80000000000, power: 4200000, elasticity: 6500, luck: 1450, perk: 'leviathan_slayer', desc: '[방사능 초월 9단계] 특이점의 인력으로 4,000만 게이지 괴수를 당겨옵니다.' },
+            { id: 'rad_rod_10', world: 'RAD', name: '오메가 원자로 창세신 로드', price: 300000000000, power: 15000000, elasticity: 15000, luck: 2000, perk: 'leviathan_slayer', desc: '[방사능 최종병기] 방사능 바다의 모든 생태계를 지배하는 절대자의 로드.' }
+        ];
+
+        // Fish Database
+        const FISH_DATABASE = [
+            // Common (7종)
+            { id: 'f1', name: '은빛 고등어', rarity: RARITIES.COMMON, minSize: 20, maxSize: 40, basePrice: 80, icon: 'fa-fish', desc: '바다 어디서나 흔하게 볼 수 있는 매끄러운 비늘의 물고기.' },
+            { id: 'f2', name: '무늬 넙치', rarity: RARITIES.COMMON, minSize: 25, maxSize: 50, basePrice: 120, icon: 'fa-fish', desc: '바닥에 납작하게 엎드려 숨어지내는 넙치.' },
+            { id: 'f_c3', name: '민물 붕어', rarity: RARITIES.COMMON, minSize: 15, maxSize: 35, basePrice: 90, icon: 'fa-fish', desc: '잔잔한 물가에서 유유히 헤엄치는 토종 붕어.' },
+            { id: 'f_c4', name: '줄무늬 전갱이', rarity: RARITIES.COMMON, minSize: 18, maxSize: 38, basePrice: 100, icon: 'fa-fish', desc: '무리를 지어 다니는 날렵한 등푸른 생선.' },
+            { id: 'f_c5', name: '돌돔 새끼', rarity: RARITIES.COMMON, minSize: 15, maxSize: 30, basePrice: 110, icon: 'fa-fish', desc: '선명한 검은 세로줄이 특징인 어린 돌돔.' },
+            { id: 'f_c6', name: '모래무지', rarity: RARITIES.COMMON, minSize: 12, maxSize: 25, basePrice: 75, icon: 'fa-fish', desc: '모래 바닥 속에 몸을 숨기는 습성이 있습니다.' },
+            { id: 'f_c7', name: '연안 멸치떼', rarity: RARITIES.COMMON, minSize: 8, maxSize: 15, basePrice: 60, icon: 'fa-fish', desc: '바다의 기초 생태계를 책임지는 작은 물고기.' },
+
+            // Rare (7종)
+            { id: 'f3', name: '황금 대구', rarity: RARITIES.RARE, minSize: 40, maxSize: 80, basePrice: 350, icon: 'fa-fish-fins', desc: '햇빛을 받으면 황금색으로 빛나는 희귀한 대구.' },
+            { id: 'f4', name: '심해 청새치', rarity: RARITIES.RARE, minSize: 90, maxSize: 180, basePrice: 600, icon: 'fa-fish-fins', desc: '길쭉한 주둥이로 바닷속을 매우 빠르게 헤엄칩니다.' },
+            { id: 'f_r3', name: '무지개 송어', rarity: RARITIES.RARE, minSize: 35, maxSize: 70, basePrice: 400, icon: 'fa-fish-fins', desc: '옆구리에 영롱한 무지갯빛 띠를 두른 송어.' },
+            { id: 'f_r4', name: '대왕 문어', rarity: RARITIES.RARE, minSize: 80, maxSize: 160, basePrice: 520, icon: 'fa-octopus-deploy', desc: '강력한 빨판으로 바위를 움켜쥐는 거대 문어.' },
+            { id: 'f_r5', name: '은빛 갈치', rarity: RARITIES.RARE, minSize: 70, maxSize: 140, basePrice: 480, icon: 'fa-fish-fins', desc: '칼날처럼 길고 반짝이는 은백색 비늘을 가졌습니다.' },
+            { id: 'f_r6', name: '붉은 쏠배감펭', rarity: RARITIES.RARE, minSize: 25, maxSize: 45, basePrice: 430, icon: 'fa-fish-fins', desc: '화려한 지느러미 속에 날카로운 가시를 숨긴 물고기.' },
+            { id: 'f_r7', name: '푸른 바다거북', rarity: RARITIES.RARE, minSize: 70, maxSize: 120, basePrice: 650, icon: 'fa-shield', desc: '드넓은 대양을 횡단하는 온순한 바다거북.' },
+
+            // Epic (7종)
+            { id: 'f5', name: '발광 심해 아귀', rarity: RARITIES.EPIC, minSize: 70, maxSize: 130, basePrice: 1500, icon: 'fa-fish-fins', desc: '어두운 심해 속에서 촉수로 빛을 내어 먹이를 유인합니다.' },
+            { id: 'f6', name: '고대 붉은 돔', rarity: RARITIES.EPIC, minSize: 60, maxSize: 110, basePrice: 1800, icon: 'fa-fish-fins', desc: '수명 수백 년이 넘는 영험한 기운의 붉은 돔.' },
+            { id: 'f_e3', name: '전기 뱀장어 왕', rarity: RARITIES.EPIC, minSize: 120, maxSize: 220, basePrice: 1650, icon: 'fa-bolt', desc: '온몸에서 고압 전류를 방출해 주변을 마비시킵니다.' },
+            { id: 'f_e4', name: '수정 해파리 여왕', rarity: RARITIES.EPIC, minSize: 50, maxSize: 100, basePrice: 1700, icon: 'fa-bahai', desc: '투명한 몸체 내부에서 오로라 빛이 맴도는 해파리.' },
+            { id: 'f_e5', name: '강철 턱 상어', rarity: RARITIES.EPIC, minSize: 180, maxSize: 320, basePrice: 2100, icon: 'fa-teeth-open', desc: '강철도 씹어 삼킬 듯한 턱 힘을 지닌 포식자.' },
+            { id: 'f_e6', name: '심연의 산갈치', rarity: RARITIES.EPIC, minSize: 250, maxSize: 500, basePrice: 2400, icon: 'fa-ribbon', desc: '붉은 갈기를 휘날리며 심해에서 올라온 전설의 전령.' },
+            { id: 'f_e7', name: '비취빛 가오리', rarity: RARITIES.EPIC, minSize: 140, maxSize: 260, basePrice: 1950, icon: 'fa-feather-pointed', desc: '에메랄드 보석처럼 빛나는 날개로 바닷속을 활공합니다.' },
+
+            // Legendary (7종)
+            { id: 'f7', name: '히드라의 새끼', rarity: RARITIES.LEGENDARY, minSize: 150, maxSize: 300, basePrice: 4500, icon: 'fa-dragon', desc: '전설 속 머리가 여러 개 달린 괴수의 새끼 개체.' },
+            { id: 'f8', name: '황금 킬러 고래', rarity: RARITIES.LEGENDARY, minSize: 300, maxSize: 600, basePrice: 8000, icon: 'fa-shield-halved', desc: '바다의 포식자 중에서도 유전자 변이로 태어난 황금빛 고래.' },
+            { id: 'f_l3', name: '폭풍의 뇌신어', rarity: RARITIES.LEGENDARY, minSize: 220, maxSize: 400, basePrice: 5500, icon: 'fa-cloud-bolt', desc: '수면 위로 떠오르면 번개와 폭풍우를 몰고 오는 영물.' },
+            { id: 'f_l4', name: '용왕의 붉은 잉어', rarity: RARITIES.LEGENDARY, minSize: 180, maxSize: 350, basePrice: 6200, icon: 'fa-crown', desc: '폭포를 거슬러 올라 용이 되기 직전의 신성한 잉어.' },
+            { id: 'f_l5', name: '빙하의 서리 고래', rarity: RARITIES.LEGENDARY, minSize: 400, maxSize: 750, basePrice: 7400, icon: 'fa-snowflake', desc: '지나가는 자리마다 바닷물을 얼려버리는 극지의 수호자.' },
+            { id: 'f_l6', name: '태양빛 불새어', rarity: RARITIES.LEGENDARY, minSize: 160, maxSize: 310, basePrice: 6800, icon: 'fa-sun', desc: '태양의 파편을 삼켜 눈부신 열기를 뿜어내는 물고기.' },
+            { id: 'f_l7', name: '심해의 성기사 가재', rarity: RARITIES.LEGENDARY, minSize: 130, maxSize: 240, basePrice: 5900, icon: 'fa-chess-knight', desc: '황금 갑옷처럼 단단한 외골격을 두른 거대 갑각류.' },
+
+            // Mythic (7종)
+            { id: 'f9', name: '심해의 크라켄 유충', rarity: RARITIES.MYTHIC, minSize: 400, maxSize: 800, basePrice: 18000, icon: 'fa-spaghetti-monster-flying', desc: '거대한 촉수로 배를 침몰시킨다는 전설의 괴수.' },
+            { id: 'f10', name: '불사조 수중룡', rarity: RARITIES.MYTHIC, minSize: 500, maxSize: 1000, basePrice: 32000, icon: 'fa-dragon', desc: '물속에서 붉은 화염의 빛을 발하는 신비로운 수중 드래곤.' },
+            { id: 'f_m3', name: '포세이돈의 해마왕', rarity: RARITIES.MYTHIC, minSize: 350, maxSize: 650, basePrice: 22000, icon: 'fa-chess-rook', desc: '바다의 신이 끄는 전차를 인도하던 신화 속 거대 해마.' },
+            { id: 'f_m4', name: '천년의 영혼 거북', rarity: RARITIES.MYTHIC, minSize: 600, maxSize: 1100, basePrice: 26000, icon: 'fa-mountain', desc: '등껍질 위에 작은 섬과 숲을 이고 다니는 태고의 신수.' },
+            { id: 'f_m5', name: '별빛 은하수 고래', rarity: RARITIES.MYTHIC, minSize: 700, maxSize: 1300, basePrice: 29000, icon: 'fa-star', desc: '몸속에 밤하늘의 별자리와 성운을 품고 헤엄치는 신비의 고래.' },
+            { id: 'f_m6', name: '심연의 세이렌 여왕', rarity: RARITIES.MYTHIC, minSize: 200, maxSize: 380, basePrice: 24000, icon: 'fa-music', desc: '아름다운 노랫소리로 뱃사람들을 홀리는 심해의 지배자.' },
+            { id: 'f_m7', name: '파멸의 심해 히드라', rarity: RARITIES.MYTHIC, minSize: 550, maxSize: 950, basePrice: 35000, icon: 'fa-hydra', desc: '완전히 성장하여 아홉 개의 머리를 가진 공포의 수룡.' },
+
+            // Ancient (3종)
+            { id: 'f11', name: '고대 실러캔스 킹', rarity: RARITIES.ANCIENT, minSize: 200, maxSize: 450, basePrice: 60000, icon: 'fa-dinosaur', desc: '수억 년 동안 외형이 변하지 않은 살아있는 전설의 단단한 고대어.' },
+            { id: 'f_a2', name: '둔클레오스테우스', rarity: RARITIES.ANCIENT, minSize: 450, maxSize: 850, basePrice: 72000, icon: 'fa-skull', desc: '고생대 바다를 지배했던 거대한 판피류 최상위 포식자.' },
+            { id: 'f_a3', name: '태고의 메갈로돈', rarity: RARITIES.ANCIENT, minSize: 900, maxSize: 1800, basePrice: 85000, icon: 'fa-teeth', desc: '집채만 한 이빨로 고래마저 사냥하던 멸종된 초대형 상어.' },
+
+            // Exotic (2종)
+            { id: 'f_ex1', name: '차원의 균열 해파리', rarity: RARITIES.EXOTIC, minSize: 300, maxSize: 600, basePrice: 110000, icon: 'fa-atom', desc: '외계 행성의 바다에서 차원문을 넘어온 미지의 생명체.' },
+            { id: 'f_ex2', name: '네온 에테르 레비아탄', rarity: RARITIES.EXOTIC, minSize: 800, maxSize: 1500, basePrice: 135000, icon: 'fa-meteor', desc: '순수한 우주 에너지로 이루어진 반투명한 성간 어류.' },
+
+            // Secret (3종)
+            { id: 'f12', name: '모비딕 (백색의 대괴수)', rarity: RARITIES.SECRET, minSize: 1200, maxSize: 2500, basePrice: 180000, icon: 'fa-skull-crossbones', desc: '소설과 신화 속에서만 전해지던 전설의 백색 거대 향고래.' },
+            { id: 'f_s2', name: '크툴루의 심연 촉수', rarity: RARITIES.SECRET, minSize: 1500, maxSize: 3000, basePrice: 220000, icon: 'fa-eye', desc: '심해의 가라앉은 도시 르뤼에에서 잠든 고대 신의 일부.' },
+            { id: 'f_s3', name: '요르문간드 (세계를 감싼 뱀)', rarity: RARITIES.SECRET, minSize: 2000, maxSize: 4500, basePrice: 280000, icon: 'fa-infinity', desc: '북유럽 신화 속 미드가르드 바다 전체를 휘감고 있는 거대한 바다뱀.' },
+
+            // Boss (2종)
+            // Boss (2종 - 최소 가격 1,000,000 G 이상)
+            { id: 'f_b1', name: '[BOSS] 심연의 제왕 리바이어던', rarity: RARITIES.BOSS, bossMaxTension: 2000, minSize: 3000, maxSize: 6000, basePrice: 1000000, icon: 'fa-crown', desc: '모든 바다의 공포가 응집된 최강의 심해 보스 괴수.' },
+            { id: 'f_b2', name: '[BOSS] 우주의 포식자 아자토스', rarity: RARITIES.BOSS, bossMaxTension: 4000, minSize: 5000, maxSize: 9999, basePrice: 1500000, icon: 'fa-galaxy', desc: '은하의 바다를 유영하며 별을 삼키는 절대적 존재.' },
+            { id: 'f_b3', name: '[BOSS] 우주를 삼킨자', rarity: RARITIES.BOSS, bossMaxTension: 10000000, minSize: 50000, maxSize: 99999, basePrice: 50000000, icon: 'fa-hurricane', desc: '모든 은하와 시공간을 집어삼키는 종말의 절대 보스.' },
+
+            // 방사능 바다 전용 어종 (기본 에픽 시작, 전설/신화 > 보스1(2000), 이색 = 보스2*2(8000), 시크릿 = 보스3*4(40000000))
+            { id: 'rad_e1', world: 'RAD', name: '[방사능] 돌연변이 체렌코프 아귀', rarity: RARITIES.EPIC, customMaxTension: 1600, minSize: 180, maxSize: 320, basePrice: 85000, icon: 'fa-radiation', desc: '푸른 방사선 빛을 뿜으며 심해 폐기물 구역을 배회하는 변이 아귀.' },
+            { id: 'rad_e2', world: 'RAD', name: '[방사능] 독성 슬러지 가오리', rarity: RARITIES.EPIC, customMaxTension: 1800, minSize: 220, maxSize: 400, basePrice: 110000, icon: 'fa-biohazard', desc: '고농도 중금속 해류를 타고 유영하는 거대 변이 가오리.' },
+            { id: 'rad_l1', world: 'RAD', name: '[방사능] 우라늄 갑각 크라켄', rarity: RARITIES.LEGENDARY, customMaxTension: 2600, minSize: 600, maxSize: 1200, basePrice: 420000, icon: 'fa-spaghetti-monster-flying', desc: '심연 제왕보다 강력한 외골격을 지닌 방사능 변이 크라켄.' },
+            { id: 'rad_l2', world: 'RAD', name: '[방사능] 플루토늄 원자로 고래', rarity: RARITIES.LEGENDARY, customMaxTension: 3000, minSize: 900, maxSize: 1600, basePrice: 650000, icon: 'fa-shield-halved', desc: '체내에서 핵분열 열기를 뿜어내며 바닷물을 끓이는 거대 고래.' },
+            { id: 'rad_m1', world: 'RAD', name: '[방사능] 멜트다운 히드라 드래곤', rarity: RARITIES.MYTHIC, customMaxTension: 3400, minSize: 1200, maxSize: 2200, basePrice: 1800000, icon: 'fa-dragon', desc: '노심 용융의 불길을 내뿜는 방사능 바다의 신화급 수룡.' },
+            { id: 'rad_m2', world: 'RAD', name: '[방사능] 감마선 세이렌 여제', rarity: RARITIES.MYTHIC, customMaxTension: 3800, minSize: 700, maxSize: 1400, basePrice: 2400000, icon: 'fa-skull', desc: '치명적인 감마선 파동을 노래하는 변이 심해의 여제.' },
+            { id: 'rad_ex1', world: 'RAD', name: '[방사능] 네온 플라즈마 레비아탄', rarity: RARITIES.EXOTIC, customMaxTension: 8000, minSize: 2500, maxSize: 4800, basePrice: 12000000, icon: 'fa-atom', desc: '우주 포식자 아자토스보다 2배 강력한 플라즈마 변이 레비아탄.' },
+            { id: 'rad_ex2', world: 'RAD', name: '[방사능] 차원 붕괴 반물질 해파리', rarity: RARITIES.EXOTIC, customMaxTension: 8000, minSize: 2000, maxSize: 4000, basePrice: 16000000, icon: 'fa-meteor', desc: '닿는 모든 물질을 소멸시키는 이색 등급의 방사능 생명체.' },
+            { id: 'rad_s1', world: 'RAD', name: '[방사능] 오메가 뉴클리어 아포칼립스', rarity: RARITIES.SECRET, customMaxTension: 40000000, minSize: 15000, maxSize: 35000, basePrice: 500000000, icon: 'fa-explosion', desc: '우주를 삼킨자보다 4배 거대한 인내력(4,000만)을 지닌 방사능 바다의 궁극 시크릿 괴수.' },
+
+            // 방사능 바다 전용 레이드 보스 3종
+            { id: 'rad_b1', world: 'RAD', name: '[RAD BOSS] 감염된 레비아탄', rarity: RARITIES.BOSS, bossMaxTension: 1200000000, minSize: 80000, maxSize: 150000, basePrice: 2500000000, icon: 'fa-biohazard', desc: '고농도 방사능에 오염되어 거대화된 변이 레비아탄. 1초마다 100% 확률로 12만 게이지를 깎아내립니다.' },
+            { id: 'rad_b2', world: 'RAD', name: '[RAD BOSS] 은하 드래곤', rarity: RARITIES.BOSS, bossMaxTension: 5000000000, minSize: 150000, maxSize: 300000, basePrice: 15000000000, icon: 'fa-dragon', desc: '은하의 방사선 폭풍을 품은 성간 드래곤. 1초마다 15% 확률로 현재 게이지를 0으로 초기화합니다.' },
+            { id: 'rad_b3', world: 'RAD', name: '[RAD BOSS] 절대적 레비아탄', rarity: RARITIES.BOSS, bossMaxTension: 1000000000000, minSize: 500000, maxSize: 999999, basePrice: 250000000000, icon: 'fa-crown', desc: '게이지 1조에 달하는 방사능 바다의 궁극 절대신. 1초마다 10% 확률로 15억 게이지를 깎아내립니다.' }
+        ];
+
+        // Game State
+        let state = {
+            gold: 1000,
+            currentRod: RODS[0],
+            ownedRods: ['rod_1'],
+            ownedRelics: [],
+            equippedRelic: null,
+            diceRollBuff: true,
+            codex: {},
+            inventory: [],
+            status: 'IDLE', // IDLE, CASTING, WAITING, REELING, CAUGHT
+            tension: 0,
+            currentFish: null,
+            pendingCatch: null,
+            selectedNetIndex: null,
+            bobberPos: { x: 0, y: 0, targetX: 0, targetY: 0, progress: 0 },
+            rodFlex: 0,
+            cameraShake: { x: 0, y: 0 },
+            ripples: [],
+            biteTimeout: null,
+            // Raid System State
+            raidTickets: 0,
+            isRaidBattle: false,
+            raidTimeLeft: 0,
+            bossAttackEffect: null, // { type: 'CLAW' | 'LASER' | 'BLACKHOLE', alpha: 1.0 }
+            // World Progression State
+            unlockedRadWorld: false,
+            currentWorld: 'COSMIC' // 'COSMIC' | 'RAD'
+        };
+
+        // Forge & Relic Databases
+        const FORGE_RODS = [
+            { id: 'f_rod_1', name: '전설의 성운 로드', power: 18, elasticity: 9, luck: 140, perk: 'poseidon_surge', req: { LEGENDARY: 2 }, desc: '성운의 기운을 담은 로드. 클릭당 +3 추가 상승.' },
+            { id: 'f_rod_2', name: '별빛 크리스탈 로드', power: 22, elasticity: 11, luck: 155, perk: 'silver_soft', req: { LEGENDARY: 3 }, desc: '별빛 결정으로 제련된 로드. 텐션 자연 감소 -20%.' },
+            { id: 'f_rod_3', name: '은하수 수호자 로드', power: 26, elasticity: 13, luck: 170, perk: 'dragon_awe', req: { LEGENDARY: 4, MYTHIC: 1 }, desc: '은하수를 지키는 수호자의 로드. 저항력 40% 약화.' },
+            { id: 'f_rod_4', name: '신화의 붉은용 로드', power: 32, elasticity: 16, luck: 190, perk: 'dragon_awe', req: { MYTHIC: 2 }, desc: '고대 붉은용의 비늘로 만든 로드. 저항력 40% 약화.' },
+            { id: 'f_rod_5', name: '초신성 파괴자 로드', power: 38, elasticity: 19, luck: 210, perk: 'leviathan_slayer', req: { MYTHIC: 3, ANCIENT: 1 }, desc: '초신성 폭발의 힘을 담은 로드. 고등급 게이지 2배.' },
+            { id: 'f_rod_6', name: '고대 아틀란티스 로드', power: 45, elasticity: 22, luck: 230, perk: 'leviathan_slayer', req: { ANCIENT: 2 }, desc: '잃어버린 대륙의 비보. 고등급 게이지 2배.' },
+            { id: 'f_rod_7', name: '시간의 균열 로드', power: 52, elasticity: 26, luck: 250, perk: 'leviathan_slayer', req: { ANCIENT: 3, SECRET: 1 }, desc: '시공간을 뒤트는 낚싯대. 고등급 게이지 2배.' },
+            { id: 'f_rod_8', name: '심연의 크라켄 지배자', power: 60, elasticity: 30, luck: 280, perk: 'leviathan_slayer', req: { SECRET: 2 }, desc: '심연의 왕을 굴복시킨 로드. 고등급 게이지 2배.' },
+            { id: 'f_rod_9', name: '코스믹 보이드 로드', power: 72, elasticity: 35, luck: 320, perk: 'leviathan_slayer', req: { SECRET: 3, MYTHIC: 2 }, desc: '공허의 에너지를 응축한 낚싯대.' },
+            { id: 'f_rod_10', name: '우주의 창조주 아티팩트', power: 95, elasticity: 45, luck: 400, perk: 'leviathan_slayer', req: { LEGENDARY: 3, MYTHIC: 3, ANCIENT: 2, SECRET: 2 }, desc: '우주를 창조한 절대자의 궁극기 낚싯대.' }
+        ];
+
+        const RELICS = [
+            { id: 'relic_power', name: '파워 유물', icon: 'fa-fist-raised', reqRarity: 'MYTHIC', reqCount: 1, desc: '장착 시 낚싯대 탄성력(Elasticity) +20 영구 증가' },
+            { id: 'relic_speed', name: '빠른 유물', icon: 'fa-bolt', reqRarity: 'MYTHIC', reqCount: 1, desc: '장착 시 찌 투척(CASTING) 속도 1.8배 향상' },
+            { id: 'relic_dice', name: '주사위 유물', icon: 'fa-dice', reqRarity: 'ANCIENT', reqCount: 1, desc: '입질 시 50% 확률로 파워 +2 버프 또는 인내력 +50 너프 발동' },
+            { id: 'relic_midas', name: '황금의 미다스 유물', icon: 'fa-coins', reqRarity: 'MYTHIC', reqCount: 2, desc: '장착 시 모든 물고기 포획 및 판매 가격 1.5배(+50%) 증가' },
+            { id: 'relic_clover', name: '행운의 네잎클로버 유물', icon: 'fa-clover', reqRarity: 'MYTHIC', reqCount: 2, desc: '장착 시 고등급 출현 확률을 높이는 행운(Luck) +100 영구 증가' },
+            { id: 'relic_hourglass', name: '심연의 시간 모래시계', icon: 'fa-hourglass-half', reqRarity: 'ANCIENT', reqCount: 2, desc: '장착 시 찌 투척 후 입질 대기 시간이 50% 대폭 단축' },
+            { id: 'relic_kraken', name: '크라켄의 심장 유물', icon: 'fa-heart-pulse', reqRarity: 'ANCIENT', reqCount: 2, desc: '장착 시 릴 감기 클릭마다 25% 확률로 3배 치명타 게이지 상승' },
+            { id: 'relic_cosmos', name: '우주의 창세 코어', icon: 'fa-atom', reqRarity: 'SECRET', reqCount: 1, desc: '궁극 유물: 탄성력 +35, 행운 +150, 물고기 판매 가격 +30% 동시 적용' }
+        ];
+
+        const ALL_RODS = [...RODS, ...FORGE_RODS];
+
+        // Canvas Setup
+        const canvas = document.getElementById('fishingCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // UI Elements
+        const elGold = document.getElementById('player-gold');
+        const elRodName = document.getElementById('current-rod-name');
+        const elCastPrompt = document.getElementById('cast-prompt');
+        const elWaitingPrompt = document.getElementById('waiting-prompt');
+        const elReelingUI = document.getElementById('reeling-ui');
+        const elTensionFill = document.getElementById('tension-fill');
+        const elTensionVal = document.getElementById('tension-val');
+        const elTensionMax = document.getElementById('tension-max');
+        const elTargetRarity = document.getElementById('target-fish-rarity');
+        const elFishnetCount = document.getElementById('fishnet-count');
+        const elRaidTicketCount = document.getElementById('raid-ticket-count');
+        const elRaidTimerBanner = document.getElementById('raid-timer-banner');
+
+        function getEffectiveElasticity() {
+            let e = state.currentRod.elasticity;
+            if (state.equippedRelic === 'relic_power') e += 20;
+            if (state.equippedRelic === 'relic_cosmos') e += 35;
+            return e;
+        }
+
+        function getEffectiveLuck() {
+            let l = state.currentRod.luck;
+            if (state.equippedRelic === 'relic_clover') l += 100;
+            if (state.equippedRelic === 'relic_cosmos') l += 150;
+            return l;
+        }
+
+        function getEffectiveMaxTension(fish) {
+            if (!fish) return 100;
+            let maxT = fish.customMaxTension || fish.bossMaxTension || fish.rarity.maxTension || 100;
+            if (state.equippedRelic === 'relic_dice' && !state.diceRollBuff) {
+                maxT += 50;
+            }
+            return maxT;
+        }
+
+        function updateHUD() {
+            elGold.innerText = state.gold.toLocaleString() + ' G';
+            elRodName.innerText = state.currentRod.name;
+            elFishnetCount.innerText = state.inventory.length;
+            elRaidTicketCount.innerText = state.raidTickets;
+
+            const btnWorld = document.getElementById('btn-world-switch');
+            const worldText = document.getElementById('world-switch-text');
+            const btnRaid1 = document.getElementById('btn-raid-1');
+            const btnRaid2 = document.getElementById('btn-raid-2');
+            const btnRaid3 = document.getElementById('btn-raid-3');
+            const raidReqDesc = document.getElementById('raid-req-desc');
+
+            if (state.currentWorld === 'RAD') {
+                btnRaid1.innerText = '1. 감염된 레비아탄';
+                btnRaid2.innerText = '2. 은하 드래곤';
+                btnRaid3.innerText = '3. 절대적 레비아탄';
+                raidReqDesc.innerText = '☢️ 방사능 레이드 (입장: 레비아탄 헌터 이상 + 티켓 1장)';
+            } else {
+                btnRaid1.innerText = '1. 심연 제왕 레이드';
+                btnRaid2.innerText = '2. 우주 포식자 레이드';
+                btnRaid3.innerText = '3. 우주를 삼킨자';
+                raidReqDesc.innerText = '1·2번: 용의 비늘 이상 | 3번: 시간의 균열 로드 이상 + 티켓 1장';
+            }
+
+            if (state.unlockedRadWorld) {
+                btnWorld.classList.remove('hidden');
+                if (state.currentWorld === 'RAD') {
+                    worldText.innerText = '우주 바다로 복귀';
+                    btnWorld.className = 'bg-gradient-to-r from-indigo-700 to-purple-800 hover:from-indigo-600 hover:to-purple-700 text-indigo-100 border border-indigo-400/60 px-4 py-2 rounded-xl transition font-black text-sm flex items-center gap-2 shadow-lg';
+                } else {
+                    worldText.innerText = '방사능 바다 이동';
+                    btnWorld.className = 'bg-gradient-to-r from-lime-600 to-emerald-700 hover:from-lime-500 hover:to-emerald-600 text-lime-100 border border-lime-400/60 px-4 py-2 rounded-xl transition font-black text-sm flex items-center gap-2 shadow-lg shadow-lime-950/60';
+                }
+            }
+        }
+
+        function switchWorld(targetWorld) {
+            if (state.status !== 'IDLE') {
+                showToast('낚시 중에는 바다를 이동할 수 없습니다!');
+                return;
+            }
+            state.currentWorld = targetWorld;
+            if (targetWorld === 'RAD') {
+                // 방사능 바다 진입 시 기본 낚싯대(심연의 레비아탄 헌터) 자동 지급
+                if (!state.ownedRods.includes('rod_6')) {
+                    state.ownedRods.push('rod_6');
+                }
+                if (state.currentRod.power < 15.0) {
+                    state.currentRod = RODS.find(r => r.id === 'rod_6');
+                }
+                document.querySelector('#cast-prompt p:nth-child(2)').innerText = '☢️ [방사능 바다] 최소 에픽 등급 이상 출현! 초고출력 낚싯대가 필요합니다.';
+                showToast('☢️ 새로운 세계 [방사능 바다]에 도착했습니다!');
+            } else {
+                document.querySelector('#cast-prompt p:nth-child(2)').innerText = '신화 속 고대어가 서식하는 미지의 수역입니다.';
+                showToast('🌌 [우주 신화 바다]로 돌아왔습니다.');
+            }
+            updateHUD();
+            if (window.triggerSave) window.triggerSave();
+        }
+
+        function resetToIdle() {
+            state.status = 'IDLE';
+            state.isRaidBattle = false;
+            state.currentFish = null;
+            state.tension = 0;
+            state.rodFlex = 0;
+            elCastPrompt.classList.remove('hidden');
+            elWaitingPrompt.classList.add('hidden');
+            elReelingUI.classList.add('hidden');
+            elRaidTimerBanner.classList.add('hidden');
+        }
+
+        function castLine() {
+            if (state.status !== 'IDLE') return;
+            sound.init();
+            sound.playCast();
+            state.status = 'CASTING';
+            elCastPrompt.classList.add('hidden');
+
+            const w = canvas.width;
+            const h = canvas.height;
+            state.bobberPos = {
+                x: w * 0.72,
+                y: h * 0.78,
+                targetX: w * (0.45 + Math.random() * 0.1),
+                targetY: h * (0.48 + Math.random() * 0.08),
+                progress: 0
+            };
+        }
+
+        function startBitePhase(forcedFish = null) {
+            state.status = 'REELING';
+            state.tension = 15;
+            elWaitingPrompt.classList.add('hidden');
+            elReelingUI.classList.remove('hidden');
+
+            if (state.equippedRelic === 'relic_dice') {
+                state.diceRollBuff = Math.random() < 0.5;
+            }
+
+            let selectedFish = forcedFish;
+            if (!selectedFish) {
+                const luck = getEffectiveLuck();
+                const pool = state.currentWorld === 'RAD'
+                    ? FISH_DATABASE.filter(f => f.world === 'RAD')
+                    : FISH_DATABASE.filter(f => f.rarity.name !== '보스' && !f.world);
+                let totalWeight = 0;
+                const weighted = pool.map(f => {
+                    let w = f.rarity.baseWeight;
+                    if (f.rarity.luckReq > 0) {
+                        w *= (1 + luck * 0.025);
+                    }
+                    totalWeight += w;
+                    return { fish: f, weight: w };
+                });
+                let rand = Math.random() * totalWeight;
+                for (const item of weighted) {
+                    if (rand <= item.weight) {
+                        selectedFish = item.fish;
+                        break;
+                    }
+                    rand -= item.weight;
+                }
+                if (!selectedFish) selectedFish = pool[0];
+            }
+
+            state.currentFish = selectedFish;
+            const maxT = getEffectiveMaxTension(selectedFish);
+            elTensionMax.innerText = maxT.toLocaleString();
+            elTensionVal.innerText = Math.floor(state.tension).toLocaleString();
+            elTensionFill.style.width = `${(state.tension / maxT) * 100}%`;
+
+            elTargetRarity.innerText = `${selectedFish.rarity.name} 입질!`;
+            elTargetRarity.style.color = selectedFish.rarity.color;
+            elTargetRarity.style.borderColor = selectedFish.rarity.color;
+
+            sound.playBite();
+            state.ripples.push({ x: state.bobberPos.targetX, y: state.bobberPos.targetY, r: 5, alpha: 1 });
+        }
+
+        function performReelAction() {
+            if (state.status !== 'REELING' || !state.currentFish) return;
+            sound.playReel();
+
+            let gain = 2 + (state.currentRod.power * 0.7);
+            if (state.currentRod.perk === 'poseidon_surge') gain += 3;
+            if (state.equippedRelic === 'relic_dice' && state.diceRollBuff) gain += 2;
+            if (state.currentRod.perk === 'leviathan_slayer') {
+                const highTiers = ['신화', '고대', '이국적인', '시크릿', '보스'];
+                if (highTiers.includes(state.currentFish.rarity.name)) gain *= 2;
+            }
+            if (state.equippedRelic === 'relic_kraken' && Math.random() < 0.25) {
+                gain *= 3;
+                state.cameraShake = { x: (Math.random() - 0.5) * 28, y: (Math.random() - 0.5) * 28 };
+            }
+
+            state.tension += gain;
+            state.rodFlex = Math.min(1.5, state.rodFlex + 0.35);
+            state.cameraShake = { x: (Math.random() - 0.5) * 14, y: (Math.random() - 0.5) * 14 };
+            state.ripples.push({ x: state.bobberPos.targetX, y: state.bobberPos.targetY, r: 4, alpha: 0.9 });
+
+            const maxT = getEffectiveMaxTension(state.currentFish);
+            if (state.tension >= maxT) {
+                state.tension = maxT;
+                completeCatch();
+            }
+        }
+
+        function completeCatch() {
+            const fish = state.currentFish;
+            state.status = 'CAUGHT';
+            state.isRaidBattle = false;
+            elReelingUI.classList.add('hidden');
+            elRaidTimerBanner.classList.add('hidden');
+            sound.playSuccess();
+
+            // 1/20 (5%) 고정 확률로 레이드 티켓 획득 (행운 영향 없음)
+            if (Math.random() < 0.05) {
+                state.raidTickets += 1;
+                showToast('🎟️ 월드 레이드 티켓을 1장 획득했습니다!');
+            }
+
+            const size = (fish.minSize + Math.random() * (fish.maxSize - fish.minSize)).toFixed(1);
+            let priceMult = 1.0;
+            if (state.equippedRelic === 'relic_midas') priceMult = 1.5;
+            if (state.equippedRelic === 'relic_cosmos') priceMult = 1.3;
+            const price = Math.floor(fish.basePrice * (0.9 + Math.random() * 0.3) * priceMult);
+
+            state.codex[fish.id] = (state.codex[fish.id] || 0) + 1;
+            state.pendingCatch = { fish, size, price };
+
+            document.getElementById('result-fish-name').innerText = fish.name;
+            const badge = document.getElementById('result-fish-badge');
+            badge.innerText = `${fish.rarity.name} 등급`;
+            badge.style.color = fish.rarity.color;
+            badge.style.borderColor = fish.rarity.color;
+
+            const iconBox = document.getElementById('result-fish-icon');
+            iconBox.innerHTML = `<i class="fa-solid ${fish.icon}"></i>`;
+            iconBox.style.color = fish.rarity.color;
+
+            document.getElementById('result-fish-desc').innerText = fish.desc;
+            document.getElementById('result-fish-size').innerText = `${size} cm`;
+            document.getElementById('result-fish-gold').innerText = `${price.toLocaleString()} G`;
+
+            document.getElementById('modal-result').classList.remove('hidden');
+            updateHUD();
+
+            // 3번째 보스 [우주를 삼킨자] 최초 포획 시 엔딩 및 방사능 바다 해금
+            if (fish.id === 'f_b3' && !state.unlockedRadWorld) {
+                state.unlockedRadWorld = true;
+                if (!state.ownedRods.includes('rod_6')) {
+                    state.ownedRods.push('rod_6');
+                }
+                updateHUD();
+                setTimeout(() => {
+                    document.getElementById('modal-ending').classList.remove('hidden');
+                }, 600);
+            }
+        }
+
+        // Raid Trigger Logic
+        function startRaid(bossId) {
+            if (state.status !== 'IDLE') return;
+
+            if (bossId.startsWith('rad_')) {
+                // 방사능 바다 레이드 보스: 레비아탄 헌터(power: 15.0) 이상 필요
+                const hasRadRod = state.ownedRods.some(rodId => {
+                    const rod = ALL_RODS.find(r => r.id === rodId);
+                    return rod && rod.power >= 15.0;
+                });
+                if (!hasRadRod) {
+                    showToast('입장 조건 부족: [심연의 레비아탄 헌터] 이상 성능의 낚싯대가 필요합니다!');
+                    return;
+                }
+            } else if (bossId === 'f_b3') {
+                // 3번째 보스: 시간의 균열 로드(power: 52) 이상 필요
+                const hasRiftRod = state.ownedRods.some(rodId => {
+                    const rod = ALL_RODS.find(r => r.id === rodId);
+                    return rod && rod.power >= 52;
+                });
+                if (!hasRiftRod) {
+                    showToast('입장 조건 부족: [시간의 균열 로드] 이상 성능의 낚싯대가 필요합니다!');
+                    return;
+                }
+            } else {
+                // 1, 2번째 보스: 용의 비늘 아티팩트 로드(power: 11.0) 이상 필요
+                const hasQualifiedRod = state.ownedRods.some(rodId => {
+                    const rod = ALL_RODS.find(r => r.id === rodId);
+                    return rod && rod.power >= 11.0;
+                });
+                if (!hasQualifiedRod) {
+                    showToast('입장 조건 부족: [용의 비늘 아티팩트 로드] 이상 성능의 낚싯대가 필요합니다!');
+                    return;
+                }
+            }
+
+            if (state.raidTickets < 1) {
+                showToast('레이드 티켓이 부족합니다! (낚시 시 5% 확률로 획득)');
+                return;
+            }
+
+            state.raidTickets -= 1;
+            updateHUD();
+            sound.init();
+            sound.playCast();
+
+            const w = canvas.width;
+            const h = canvas.height;
+            state.bobberPos = {
+                x: w * 0.72,
+                y: h * 0.78,
+                targetX: w * 0.5,
+                targetY: h * 0.48,
+                progress: 1
+            };
+
+            state.isRaidBattle = true;
+            bossAttackTimer = 0;
+            elCastPrompt.classList.add('hidden');
+            elRaidTimerBanner.classList.remove('hidden');
+
+            const bannerMap = {
+                'f_b3': '⚠️ [우주를 삼킨자] 최종 보스전! (1초마다 100%로 20,000 감소)',
+                'rad_b1': '☢️ [감염된 레비아탄] 1초마다 100% 확률로 120,000 감소!',
+                'rad_b2': '🌌 [은하 드래곤] 1초마다 15% 확률로 게이지 0 초기화!',
+                'rad_b3': '👑 [절대적 레비아탄] 1초마다 10% 확률로 15억 게이지 감소!'
+            };
+            elRaidTimerBanner.innerText = bannerMap[bossId] || '월드 레이드 보스 전투 진행 중! (공격 쿨타임 2초)';
+
+            const bossFish = FISH_DATABASE.find(f => f.id === bossId);
+            startBitePhase(bossFish);
+        }
+
+        function showToast(msg) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed top-24 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-amber-300 border border-amber-500/60 px-5 py-2.5 rounded-full text-xs font-bold shadow-2xl';
+            toast.innerText = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2500);
+        }
+
+        // First-Person Canvas Drawing
+        let lastTime = performance.now();
+        let bossAttackTimer = 0;
+
+        function drawFirstPersonScene(now) {
+            const dt = Math.min(0.1, (now - lastTime) / 1000);
+            lastTime = now;
+
+            const w = canvas.width;
+            const h = canvas.height;
+
+            // Update Physics & State
+            if (state.status === 'CASTING') {
+                const speedMult = state.equippedRelic === 'relic_speed' ? 1.8 : 1.0;
+                state.bobberPos.progress += dt * 2.2 * speedMult;
+                if (state.bobberPos.progress >= 1) {
+                    state.bobberPos.progress = 1;
+                    state.status = 'WAITING';
+                    sound.playSplash();
+                    elWaitingPrompt.classList.remove('hidden');
+                    state.ripples.push({ x: state.bobberPos.targetX, y: state.bobberPos.targetY, r: 5, alpha: 1 });
+                    const waitMult = state.equippedRelic === 'relic_hourglass' ? 0.5 : 1.0;
+                    state.biteTimeout = setTimeout(() => {
+                        if (state.status === 'WAITING') startBitePhase();
+                    }, (1200 + Math.random() * 1800) * waitMult);
+                }
+            } else if (state.status === 'REELING' && state.currentFish) {
+                // Natural tension decay
+                let resist = state.currentFish.rarity.resistance;
+                if (state.currentRod.perk === 'dragon_awe') resist *= 0.6;
+                if (state.currentRod.perk === 'silver_soft') resist *= 0.8;
+                const netDecay = Math.max(0.2, resist - getEffectiveElasticity() * 0.15);
+                state.tension = Math.max(0, state.tension - netDecay * dt * 6);
+
+                // Boss Raid Mechanics
+                if (state.isRaidBattle) {
+                    bossAttackTimer += dt;
+                    if (state.currentFish.id === 'f_b3') {
+                        // 우주를 삼킨자: 1초마다 100% 확률로 20,000 감소
+                        if (bossAttackTimer >= 1.0) {
+                            bossAttackTimer = 0;
+                            state.tension = Math.max(0, state.tension - 20000);
+                            state.bossAttackEffect = { type: 'BLACKHOLE', alpha: 1.0 };
+                            state.cameraShake = { x: 35, y: -35 };
+                        }
+                    } else if (state.currentFish.id === 'rad_b1') {
+                        // 감염된 레비아탄: 1초마다 100% 확률로 120,000 감소
+                        if (bossAttackTimer >= 1.0) {
+                            bossAttackTimer = 0;
+                            state.tension = Math.max(0, state.tension - 120000);
+                            state.bossAttackEffect = { type: 'CLAW', alpha: 1.0 };
+                            state.cameraShake = { x: 30, y: -30 };
+                        }
+                    } else if (state.currentFish.id === 'rad_b2') {
+                        // 은하 드래곤: 1초마다 15% 확률로 게이지 0으로 초기화
+                        if (bossAttackTimer >= 1.0) {
+                            bossAttackTimer = 0;
+                            if (Math.random() < 0.15) {
+                                state.tension = 0;
+                                state.bossAttackEffect = { type: 'LASER', alpha: 1.0 };
+                                state.cameraShake = { x: 45, y: 45 };
+                                showToast('💥 [은하 드래곤] 은하 붕괴 브레스! 게이지가 0이 되었습니다!');
+                            }
+                        }
+                    } else if (state.currentFish.id === 'rad_b3') {
+                        // 절대적 레비아탄: 1초마다 10% 확률로 1,500,000,000(15억) 감소
+                        if (bossAttackTimer >= 1.0) {
+                            bossAttackTimer = 0;
+                            if (Math.random() < 0.10) {
+                                state.tension = Math.max(0, state.tension - 1500000000);
+                                state.bossAttackEffect = { type: 'BLACKHOLE', alpha: 1.0 };
+                                state.cameraShake = { x: 50, y: -50 };
+                                showToast('💀 [절대적 레비아탄] 절대 영점 강타! 게이지 15억 감소!');
+                            }
+                        }
+                    } else if (bossAttackTimer >= 2.0) {
+                        bossAttackTimer = 0;
+                        if (state.currentFish.id === 'f_b1' && Math.random() < 0.40) {
+                            state.tension = Math.max(0, state.tension - 400);
+                            state.bossAttackEffect = { type: 'CLAW', alpha: 1.0 };
+                            state.cameraShake = { x: 25, y: -25 };
+                        } else if (state.currentFish.id === 'f_b2' && Math.random() < 0.45) {
+                            state.tension = Math.max(0, state.tension - 1000);
+                            state.bossAttackEffect = { type: 'LASER', alpha: 1.0 };
+                            state.cameraShake = { x: 30, y: 30 };
+                        }
+                    }
+                }
+
+                const maxT = getEffectiveMaxTension(state.currentFish);
+                elTensionVal.innerText = Math.floor(state.tension).toLocaleString();
+                elTensionFill.style.width = `${Math.min(100, (state.tension / maxT) * 100)}%`;
+            }
+
+            state.rodFlex = Math.max(0, state.rodFlex - dt * 2.2);
+            state.cameraShake.x *= 0.82;
+            state.cameraShake.y *= 0.82;
+
+            ctx.save();
+            ctx.translate(state.cameraShake.x, state.cameraShake.y);
+
+            // 1. Sky & Cosmic Horizon Gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.45);
+            if (state.isRaidBattle) {
+                skyGrad.addColorStop(0, '#1f0510');
+                skyGrad.addColorStop(1, '#4c0519');
+            } else if (state.currentWorld === 'RAD') {
+                skyGrad.addColorStop(0, '#052e16');
+                skyGrad.addColorStop(0.6, '#14532d');
+                skyGrad.addColorStop(1, '#365314');
+            } else {
+                skyGrad.addColorStop(0, '#020617');
+                skyGrad.addColorStop(0.6, '#0f172a');
+                skyGrad.addColorStop(1, '#1e1b4b');
+            }
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h * 0.45);
+
+            // Stars & Moon
+            ctx.fillStyle = state.currentWorld === 'RAD' ? 'rgba(163, 230, 53, 0.7)' : 'rgba(255, 255, 255, 0.7)';
+            for (let i = 0; i < 45; i++) {
+                const sx = (i * 197) % w;
+                const sy = (i * 89) % (h * 0.38);
+                ctx.fillRect(sx, sy, (i % 2) + 1, (i % 2) + 1);
+            }
+            ctx.beginPath();
+            ctx.arc(w * 0.22, h * 0.16, 36, 0, Math.PI * 2);
+            ctx.fillStyle = state.isRaidBattle
+                ? 'rgba(244, 63, 94, 0.25)'
+                : state.currentWorld === 'RAD'
+                    ? 'rgba(132, 204, 22, 0.35)'
+                    : 'rgba(253, 224, 71, 0.15)';
+            ctx.fill();
+
+            // 2. Ocean Surface
+            const seaGrad = ctx.createLinearGradient(0, h * 0.45, 0, h);
+            if (state.isRaidBattle) {
+                seaGrad.addColorStop(0, '#4c0519');
+                seaGrad.addColorStop(1, '#090d16');
+            } else if (state.currentWorld === 'RAD') {
+                seaGrad.addColorStop(0, '#3f6212');
+                seaGrad.addColorStop(0.4, '#14532d');
+                seaGrad.addColorStop(1, '#022c22');
+            } else {
+                seaGrad.addColorStop(0, '#0c4a6e');
+                seaGrad.addColorStop(0.4, '#082f49');
+                seaGrad.addColorStop(1, '#020617');
+            }
+            ctx.fillStyle = seaGrad;
+            ctx.fillRect(0, h * 0.45, w, h * 0.55);
+
+            // Water Waves
+            ctx.strokeStyle = state.currentWorld === 'RAD' ? 'rgba(163, 230, 53, 0.22)' : 'rgba(56, 189, 248, 0.12)';
+            ctx.lineWidth = 2;
+            const waveTime = now * 0.002;
+            for (let row = 0; row < 8; row++) {
+                const wy = h * 0.48 + row * (h * 0.065);
+                ctx.beginPath();
+                for (let wx = 0; wx <= w; wx += 40) {
+                    const offset = Math.sin(wx * 0.015 + waveTime + row) * 4;
+                    if (wx === 0) ctx.moveTo(wx, wy + offset);
+                    else ctx.lineTo(wx, wy + offset);
+                }
+                ctx.stroke();
+            }
+
+            // 3. Water Ripples
+            for (let i = state.ripples.length - 1; i >= 0; i--) {
+                const rp = state.ripples[i];
+                rp.r += dt * 45;
+                rp.alpha -= dt * 0.7;
+                if (rp.alpha <= 0) {
+                    state.ripples.splice(i, 1);
+                    continue;
+                }
+                ctx.beginPath();
+                ctx.ellipse(rp.x, rp.y, rp.r * 1.8, rp.r * 0.7, 0, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(125, 211, 252, ${rp.alpha})`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // 4. Calculate Rod Tip & Bobber Coordinates
+            const rodBaseX = w * 0.82;
+            const rodBaseY = h * 1.05;
+            const swayX = Math.sin(now * 0.003) * 6;
+            const swayY = Math.cos(now * 0.004) * 5;
+            const flexOffset = state.rodFlex * 75 + (state.status === 'REELING' ? Math.sin(now * 0.04) * 14 : 0);
+
+            const rodTipX = w * 0.58 + swayX;
+            const rodTipY = h * 0.44 + swayY + flexOffset;
+
+            let curBobberX = rodTipX;
+            let curBobberY = rodTipY + 25;
+
+            if (state.status === 'CASTING') {
+                const p = state.bobberPos.progress;
+                curBobberX = rodTipX + (state.bobberPos.targetX - rodTipX) * p;
+                const arc = Math.sin(p * Math.PI) * -140;
+                curBobberY = rodTipY + (state.bobberPos.targetY - rodTipY) * p + arc;
+            } else if (state.status === 'WAITING' || state.status === 'REELING') {
+                const bobOffset = state.status === 'REELING'
+                    ? Math.sin(now * 0.035) * 9
+                    : Math.sin(now * 0.005) * 4;
+                curBobberX = state.bobberPos.targetX + (state.status === 'REELING' ? Math.cos(now * 0.03) * 12 : 0);
+                curBobberY = state.bobberPos.targetY + bobOffset;
+            }
+
+            // 5. Fishing Line
+            ctx.beginPath();
+            ctx.moveTo(rodTipX, rodTipY);
+            if (state.status === 'REELING') {
+                ctx.lineTo(curBobberX, curBobberY);
+            } else {
+                ctx.quadraticCurveTo((rodTipX + curBobberX) * 0.5, Math.max(rodTipY, curBobberY) + 25, curBobberX, curBobberY);
+            }
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.75)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // 6. Bobber & Exclamation Mark (!)
+            if (state.status !== 'IDLE') {
+                ctx.save();
+                ctx.translate(curBobberX, curBobberY);
+                // Red top & white bottom bobber
+                ctx.beginPath();
+                ctx.arc(0, -4, 8, Math.PI, 0);
+                ctx.fillStyle = '#ef4444';
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(0, -4, 8, 0, Math.PI);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // Exclamation mark when fish bites!
+                if (state.status === 'REELING' && state.currentFish) {
+                    const bounce = Math.abs(Math.sin(now * 0.015)) * 12;
+                    ctx.font = '900 44px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.shadowColor = state.currentFish.rarity.color;
+                    ctx.shadowBlur = 18;
+                    ctx.lineWidth = 5;
+                    ctx.strokeStyle = '#020617';
+                    ctx.strokeText('!', 0, -28 - bounce);
+                    ctx.fillStyle = state.currentFish.rarity.color;
+                    ctx.fillText('!', 0, -28 - bounce);
+                }
+                ctx.restore();
+            }
+
+            // 7. First-Person Fishing Rod, Reel & Hand
+            // Rod Shaft (Curved Tapered Polygon)
+            const ctrlX = w * 0.72 + swayX * 0.5;
+            const ctrlY = h * 0.68 + flexOffset * 0.35;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(rodBaseX - 14, rodBaseY);
+            ctx.quadraticCurveTo(ctrlX - 7, ctrlY, rodTipX - 2, rodTipY);
+            ctx.lineTo(rodTipX + 2, rodTipY);
+            ctx.quadraticCurveTo(ctrlX + 7, ctrlY, rodBaseX + 14, rodBaseY);
+            ctx.closePath();
+
+            const rodGrad = ctx.createLinearGradient(rodBaseX, rodBaseY, rodTipX, rodTipY);
+            rodGrad.addColorStop(0, '#451a03');
+            rodGrad.addColorStop(0.4, '#b45309');
+            rodGrad.addColorStop(1, '#f59e0b');
+            ctx.fillStyle = rodGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Rod Guides (Rings)
+            [0.35, 0.6, 0.82, 0.98].forEach(t => {
+                const gx = (1 - t) * (1 - t) * rodBaseX + 2 * (1 - t) * t * ctrlX + t * t * rodTipX;
+                const gy = (1 - t) * (1 - t) * rodBaseY + 2 * (1 - t) * t * ctrlY + t * t * rodTipY;
+                ctx.beginPath();
+                ctx.arc(gx - 5, gy - 3, 4 * (1 - t * 0.4), 0, Math.PI * 2);
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+
+            // Spinning Reel on Rod
+            const reelX = w * 0.76 + swayX * 0.3;
+            const reelY = h * 0.85 + swayY * 0.3;
+            ctx.beginPath();
+            ctx.arc(reelX - 18, reelY - 8, 22, 0, Math.PI * 2);
+            ctx.fillStyle = '#334155';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#94a3b8';
+            ctx.stroke();
+
+            // Spinning Reel Handle
+            const handleAngle = state.status === 'REELING' ? now * 0.03 : 0.5;
+            ctx.beginPath();
+            ctx.moveTo(reelX - 18, reelY - 8);
+            ctx.lineTo(reelX - 18 + Math.cos(handleAngle) * 26, reelY - 8 + Math.sin(handleAngle) * 26);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // First-Person Gloved Hand Gripping the Handle
+            ctx.beginPath();
+            ctx.ellipse(rodBaseX - 24, rodBaseY - 75, 34, 46, -0.35, 0, Math.PI * 2);
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+
+            // 8. Boss Attack Visual Effects (Claw & Laser)
+            if (state.bossAttackEffect && state.bossAttackEffect.alpha > 0) {
+                ctx.save();
+                ctx.globalAlpha = state.bossAttackEffect.alpha;
+                if (state.bossAttackEffect.type === 'CLAW') {
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.lineWidth = 14;
+                    ctx.shadowColor = '#dc2626';
+                    ctx.shadowBlur = 25;
+                    for (let c = -1; c <= 1; c++) {
+                        ctx.beginPath();
+                        ctx.moveTo(w * 0.25 + c * 60, h * 0.2);
+                        ctx.lineTo(w * 0.75 + c * 60, h * 0.8);
+                        ctx.stroke();
+                    }
+                } else if (state.bossAttackEffect.type === 'LASER') {
+                    const laserGrad = ctx.createLinearGradient(w * 0.42, 0, w * 0.58, 0);
+                    laserGrad.addColorStop(0, 'rgba(168, 85, 247, 0)');
+                    laserGrad.addColorStop(0.5, 'rgba(244, 63, 94, 0.95)');
+                    laserGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+                    ctx.fillStyle = laserGrad;
+                    ctx.fillRect(w * 0.38, 0, w * 0.24, h);
+                } else if (state.bossAttackEffect.type === 'BLACKHOLE') {
+                    ctx.beginPath();
+                    ctx.arc(w * 0.5, h * 0.45, 180 * state.bossAttackEffect.alpha, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
+                    ctx.fill();
+                    ctx.lineWidth = 10;
+                    ctx.strokeStyle = '#d946ef';
+                    ctx.stroke();
+                }
+                ctx.restore();
+                state.bossAttackEffect.alpha -= dt * 1.8;
+            }
+
+            ctx.restore();
+            requestAnimationFrame(drawFirstPersonScene);
+        }
+
+        // Modal & UI Renderers
+        function renderShop() {
+            const list = document.getElementById('shop-rod-list');
+            list.innerHTML = '';
+            const visibleRods = RODS.filter(rod => !rod.world || state.unlockedRadWorld);
+            visibleRods.forEach(rod => {
+                const owned = state.ownedRods.includes(rod.id);
+                const equipped = state.currentRod.id === rod.id;
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-2xl border ${equipped ? 'border-amber-400 bg-amber-950/30' : rod.world === 'RAD' ? 'border-lime-500/40 bg-lime-950/20' : 'border-slate-700 bg-slate-900/70'} flex justify-between items-center gap-4`;
+                card.innerHTML = `
+                    <div>
+                        <h4 class="font-bold ${rod.world === 'RAD' ? 'text-lime-300' : 'text-white'} text-base">${rod.name}</h4>
+                        <p class="text-xs text-slate-400 mt-0.5">${rod.desc}</p>
+                        <div class="flex gap-3 mt-2 text-[11px] font-bold">
+                            <span class="text-amber-400">파워: ${rod.power.toLocaleString()}</span>
+                            <span class="text-cyan-400">탄성: ${rod.elasticity.toLocaleString()}</span>
+                            <span class="text-emerald-400">행운: ${rod.luck.toLocaleString()}</span>
+                        </div>
+                    </div>
+                    <div>
+                        ${equipped
+                            ? `<span class="px-4 py-2 rounded-xl bg-amber-500/20 text-amber-300 text-xs font-black border border-amber-500/40">장착중</span>`
+                            : owned
+                                ? `<button onclick="equipRod('${rod.id}')" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold">장착하기</button>`
+                                : `<button onclick="buyRod('${rod.id}')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">${rod.price.toLocaleString()} G</button>`
+                        }
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        window.buyRod = function(id) {
+            const rod = RODS.find(r => r.id === id);
+            if (!rod || state.gold < rod.price) {
+                showToast('골드가 부족합니다!');
+                return;
+            }
+            state.gold -= rod.price;
+            state.ownedRods.push(id);
+            state.currentRod = rod;
+            updateHUD();
+            renderShop();
+            if (window.triggerSave) window.triggerSave();
+        };
+
+        window.equipRod = function(id) {
+            const rod = ALL_RODS.find(r => r.id === id);
+            if (!rod) return;
+            state.currentRod = rod;
+            updateHUD();
+            renderShop();
+            renderForge();
+            if (window.triggerSave) window.triggerSave();
+        };
+
+        window.equipRod = function(id) {
+            const rod = ALL_RODS.find(r => r.id === id);
+            if (!rod) return;
+            state.currentRod = rod;
+            updateHUD();
+            renderShop();
+            renderForge();
+        };
+
+        function countInventoryByRarity(rarityKey) {
+            const targetName = RARITIES[rarityKey].name;
+            return state.inventory.filter(item => item.fish.rarity.name === targetName).length;
+        }
+
+        function consumeInventoryByRarity(rarityKey, count) {
+            const targetName = RARITIES[rarityKey].name;
+            let removed = 0;
+            state.inventory = state.inventory.filter(item => {
+                if (removed < count && item.fish.rarity.name === targetName) {
+                    removed++;
+                    return false;
+                }
+                return true;
+            });
+        }
+
+        function renderForge() {
+            const list = document.getElementById('forge-rod-list');
+            list.innerHTML = '';
+            FORGE_RODS.forEach(rod => {
+                const owned = state.ownedRods.includes(rod.id);
+                const equipped = state.currentRod.id === rod.id;
+                const reqText = Object.entries(rod.req).map(([k, v]) => `${RARITIES[k].name} ${v}마리 (보유:${countInventoryByRarity(k)})`).join(' + ');
+                const canCraft = Object.entries(rod.req).every(([k, v]) => countInventoryByRarity(k) >= v);
+
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-2xl border border-purple-500/30 bg-slate-900/70 flex justify-between items-center gap-4';
+                card.innerHTML = `
+                    <div>
+                        <h4 class="font-bold text-purple-200 text-base">${rod.name}</h4>
+                        <p class="text-xs text-slate-400 mt-0.5">${rod.desc}</p>
+                        <p class="text-[11px] text-amber-300 mt-1 font-semibold">재료: ${reqText}</p>
+                    </div>
+                    <div>
+                        ${equipped
+                            ? `<span class="px-4 py-2 rounded-xl bg-purple-500/20 text-purple-300 text-xs font-black">장착중</span>`
+                            : owned
+                                ? `<button onclick="equipRod('${rod.id}')" class="px-4 py-2 rounded-xl bg-cyan-600 text-white text-xs font-bold">장착</button>`
+                                : `<button onclick="craftForgeRod('${rod.id}')" class="px-4 py-2 rounded-xl ${canCraft ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'bg-slate-800 text-slate-500'} text-xs font-black">제작하기</button>`
+                        }
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        window.craftForgeRod = function(id) {
+            const rod = FORGE_RODS.find(r => r.id === id);
+            if (!rod) return;
+            const canCraft = Object.entries(rod.req).every(([k, v]) => countInventoryByRarity(k) >= v);
+            if (!canCraft) {
+                showToast('어망에 저장된 재료 물고기가 부족합니다!');
+                return;
+            }
+            Object.entries(rod.req).forEach(([k, v]) => consumeInventoryByRarity(k, v));
+            state.ownedRods.push(id);
+            state.currentRod = rod;
+            updateHUD();
+            renderForge();
+            showToast(`[${rod.name}] 제작 완료!`);
+            if (window.triggerSave) window.triggerSave();
+        };
+
+        function renderRelics() {
+            const list = document.getElementById('relic-list');
+            list.innerHTML = '';
+            RELICS.forEach(rel => {
+                const owned = state.ownedRelics.includes(rel.id);
+                const equipped = state.equippedRelic === rel.id;
+                const haveCount = countInventoryByRarity(rel.reqRarity);
+                const card = document.createElement('div');
+                card.className = 'p-4 rounded-2xl border border-teal-500/30 bg-slate-900/70 flex justify-between items-center gap-4';
+                card.innerHTML = `
+                    <div>
+                        <h4 class="font-bold text-teal-200 text-base"><i class="fa-solid ${rel.icon} mr-1.5"></i>${rel.name}</h4>
+                        <p class="text-xs text-slate-400 mt-0.5">${rel.desc}</p>
+                        <p class="text-[11px] text-amber-300 mt-1">필요 재료: ${RARITIES[rel.reqRarity].name} 물고기 ${rel.reqCount}마리 (보유: ${haveCount})</p>
+                    </div>
+                    <div>
+                        ${equipped
+                            ? `<span class="px-4 py-2 rounded-xl bg-teal-500/20 text-teal-300 text-xs font-black">장착중</span>`
+                            : owned
+                                ? `<button onclick="equipRelic('${rel.id}')" class="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold">장착</button>`
+                                : `<button onclick="craftRelic('${rel.id}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">유물 연성</button>`
+                        }
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        window.craftRelic = function(id) {
+            const rel = RELICS.find(r => r.id === id);
+            if (!rel || countInventoryByRarity(rel.reqRarity) < rel.reqCount) {
+                showToast('어망에 재료 물고기가 부족합니다!');
+                return;
+            }
+            consumeInventoryByRarity(rel.reqRarity, rel.reqCount);
+            state.ownedRelics.push(id);
+            state.equippedRelic = id;
+            updateHUD();
+            renderRelics();
+            showToast(`[${rel.name}] 연성 및 장착 완료!`);
+            if (window.triggerSave) window.triggerSave();
+        };
+
+        window.equipRelic = function(id) {
+            state.equippedRelic = id;
+            renderRelics();
+            if (window.triggerSave) window.triggerSave();
+        };
+
+        window.equipRelic = function(id) {
+            state.equippedRelic = id;
+            renderRelics();
+        };
+
+        function renderCodex() {
+            const grid = document.getElementById('codex-grid');
+            grid.innerHTML = '';
+            let discovered = 0;
+            FISH_DATABASE.forEach(fish => {
+                const count = state.codex[fish.id] || 0;
+                if (count > 0) discovered++;
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-2xl border ${count > 0 ? 'border-slate-700 bg-slate-900/80' : 'border-slate-800/60 bg-slate-950/60 opacity-50'} flex flex-col items-center text-center gap-1.5`;
+                card.innerHTML = `
+                    <div class="text-2xl my-1" style="color: ${count > 0 ? fish.rarity.color : '#475569'}">
+                        <i class="fa-solid ${count > 0 ? fish.icon : 'fa-question'}"></i>
+                    </div>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full font-bold text-white" style="background-color: ${fish.rarity.color}40; color: ${fish.rarity.color}">${fish.rarity.name}</span>
+                    <h5 class="text-xs font-bold text-white">${count > 0 ? fish.name : '???'}</h5>
+                    <span class="text-[10px] text-slate-400">${count > 0 ? `포획 수: ${count}마리` : '미발견'}</span>
+                `;
+                grid.appendChild(card);
+            });
+            document.getElementById('codex-progress').innerText = `${discovered} / ${FISH_DATABASE.length}`;
+        }
+
+        function renderFishnet() {
+            const grid = document.getElementById('fishnet-grid');
+            const sellPanel = document.getElementById('fishnet-sell-panel');
+            sellPanel.classList.add('hidden');
+            state.selectedNetIndex = null;
+            grid.innerHTML = '';
+
+            if (state.inventory.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500 text-sm">어망에 저장된 물고기가 없습니다.</div>`;
+                return;
+            }
+
+            state.inventory.forEach((item, idx) => {
+                const card = document.createElement('div');
+                card.className = 'p-3 rounded-2xl border border-slate-700 hover:border-cyan-400 bg-slate-900/80 cursor-pointer flex flex-col items-center text-center gap-1 transition';
+                card.innerHTML = `
+                    <i class="fa-solid ${item.fish.icon} text-2xl my-1" style="color: ${item.fish.rarity.color}"></i>
+                    <span class="text-[10px] font-bold" style="color: ${item.fish.rarity.color}">${item.fish.rarity.name}</span>
+                    <h5 class="text-xs font-bold text-white truncate w-full">${item.fish.name}</h5>
+                    <span class="text-[11px] text-amber-400 font-mono">${item.price.toLocaleString()} G</span>
+                `;
+                card.onclick = () => selectNetFish(idx);
+                grid.appendChild(card);
+            });
+        }
+
+        function selectNetFish(idx) {
+            const item = state.inventory[idx];
+            if (!item) return;
+            state.selectedNetIndex = idx;
+            document.getElementById('fishnet-sell-panel').classList.remove('hidden');
+            document.getElementById('selected-net-icon').innerHTML = `<i class="fa-solid ${item.fish.icon}"></i>`;
+            document.getElementById('selected-net-icon').style.color = item.fish.rarity.color;
+            document.getElementById('selected-net-badge').innerText = item.fish.rarity.name;
+            document.getElementById('selected-net-name').innerText = item.fish.name;
+            document.getElementById('selected-net-info').innerText = `체장: ${item.size}cm | 판매가: ${item.price.toLocaleString()} G`;
+        }
+
+        // Event Listeners
+        document.getElementById('fishingCanvas').addEventListener('click', () => {
+            if (state.status === 'IDLE') castLine();
+            else if (state.status === 'REELING') performReelAction();
+        });
+
+        document.getElementById('btn-reel').addEventListener('click', (e) => {
+            e.stopPropagation();
+            performReelAction();
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'Enter') {
+                if (!document.getElementById('modal-result').classList.contains('hidden')) return;
+                if (state.status === 'IDLE') castLine();
+                else if (state.status === 'REELING') performReelAction();
+            }
+        });
+
+        // Catch Modal Buttons
+        document.getElementById('btn-sell-now').addEventListener('click', () => {
+            if (state.pendingCatch) {
+                state.gold += state.pendingCatch.price;
+                state.pendingCatch = null;
+            }
+            document.getElementById('modal-result').classList.add('hidden');
+            updateHUD();
+            resetToIdle();
+            if (window.triggerSave) window.triggerSave();
+        });
+
+        document.getElementById('btn-save-fish').addEventListener('click', () => {
+            if (state.pendingCatch) {
+                state.inventory.push(state.pendingCatch);
+                state.pendingCatch = null;
+            }
+            document.getElementById('modal-result').classList.add('hidden');
+            updateHUD();
+            resetToIdle();
+            if (window.triggerSave) window.triggerSave();
+        });
+
+        document.getElementById('btn-save-fish').addEventListener('click', () => {
+            if (state.pendingCatch) {
+                state.inventory.push(state.pendingCatch);
+                state.pendingCatch = null;
+            }
+            document.getElementById('modal-result').classList.add('hidden');
+            updateHUD();
+            resetToIdle();
+        });
+
+        // Fishnet Modal Buttons
+        document.getElementById('btn-fishnet').addEventListener('click', () => {
+            renderFishnet();
+            document.getElementById('modal-fishnet').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-fishnet').addEventListener('click', () => {
+            document.getElementById('modal-fishnet').classList.add('hidden');
+        });
+        document.getElementById('btn-confirm-sell-net').addEventListener('click', () => {
+            if (state.selectedNetIndex !== null && state.inventory[state.selectedNetIndex]) {
+                const sold = state.inventory.splice(state.selectedNetIndex, 1)[0];
+                state.gold += sold.price;
+                updateHUD();
+                renderFishnet();
+                if (window.triggerSave) window.triggerSave();
+            }
+        });
+        document.getElementById('btn-cancel-sell-net').addEventListener('click', () => {
+            document.getElementById('fishnet-sell-panel').classList.add('hidden');
+            state.selectedNetIndex = null;
+        });
+
+        // Top Header Modals
+        document.getElementById('btn-shop').addEventListener('click', () => {
+            renderShop();
+            document.getElementById('modal-shop').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-shop').addEventListener('click', () => {
+            document.getElementById('modal-shop').classList.add('hidden');
+        });
+
+        document.getElementById('btn-forge').addEventListener('click', () => {
+            renderForge();
+            document.getElementById('modal-forge').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-forge').addEventListener('click', () => {
+            document.getElementById('modal-forge').classList.add('hidden');
+        });
+
+        document.getElementById('btn-relic').addEventListener('click', () => {
+            renderRelics();
+            document.getElementById('modal-relic').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-relic').addEventListener('click', () => {
+            document.getElementById('modal-relic').classList.add('hidden');
+        });
+
+        document.getElementById('btn-codex').addEventListener('click', () => {
+            renderCodex();
+            document.getElementById('modal-codex').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-codex').addEventListener('click', () => {
+            document.getElementById('modal-codex').classList.add('hidden');
+        });
+
+        // Raid Buttons
+        document.getElementById('btn-raid-1').addEventListener('click', () => {
+            startRaid(state.currentWorld === 'RAD' ? 'rad_b1' : 'f_b1');
+        });
+        document.getElementById('btn-raid-2').addEventListener('click', () => {
+            startRaid(state.currentWorld === 'RAD' ? 'rad_b2' : 'f_b2');
+        });
+        document.getElementById('btn-raid-3').addEventListener('click', () => {
+            startRaid(state.currentWorld === 'RAD' ? 'rad_b3' : 'f_b3');
+        });
+
+        // World Switch & Ending Buttons
+        document.getElementById('btn-world-switch').addEventListener('click', () => {
+            switchWorld(state.currentWorld === 'RAD' ? 'COSMIC' : 'RAD');
+        });
+        document.getElementById('btn-enter-rad-world').addEventListener('click', () => {
+            document.getElementById('modal-ending').classList.add('hidden');
+            document.getElementById('modal-result').classList.add('hidden');
+            state.pendingCatch = null;
+            resetToIdle();
+            switchWorld('RAD');
+        });
+
+        // Initialize Game
+        window.state = state;
+        window.ALL_RODS = ALL_RODS;
+        window.FISH_DATABASE = FISH_DATABASE;
+        window.updateHUD = updateHUD;
+        window.showToast = showToast;
+
+        window.onload = function() {
+            updateHUD();
+            requestAnimationFrame(drawFirstPersonScene);
+        };
+    </script>
+
+    <!-- Cloud Save Integration -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        async function initCloudSave() {
+            try {
+                if (typeof __firebase_config === 'undefined') return;
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                const db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                const user = auth.currentUser;
+                if (!user) return;
+
+                const saveDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'saveData', 'playerState');
+
+                // 저장된 데이터 불러오기
+                const snap = await getDoc(saveDocRef);
+                if (snap.exists() && window.state) {
+                    const data = snap.data();
+                    if (typeof data.gold === 'number') window.state.gold = data.gold;
+                    if (Array.isArray(data.ownedRods) && data.ownedRods.length > 0) window.state.ownedRods = data.ownedRods;
+                    if (data.currentRodId) {
+                        const foundRod = window.ALL_RODS.find(r => r.id === data.currentRodId);
+                        if (foundRod) window.state.currentRod = foundRod;
+                    }
+                    if (Array.isArray(data.ownedRelics)) window.state.ownedRelics = data.ownedRelics;
+                    if (data.equippedRelic !== undefined) window.state.equippedRelic = data.equippedRelic;
+                    if (data.codex && typeof data.codex === 'object') window.state.codex = data.codex;
+                    if (typeof data.raidTickets === 'number') window.state.raidTickets = data.raidTickets;
+                    if (typeof data.unlockedRadWorld === 'boolean') window.state.unlockedRadWorld = data.unlockedRadWorld;
+                    if (data.currentWorld) window.state.currentWorld = data.currentWorld;
+
+                    // 어망 인벤토리 복원
+                    if (Array.isArray(data.inventory)) {
+                        window.state.inventory = data.inventory.map(savedItem => {
+                            const fishObj = window.FISH_DATABASE.find(f => f.id === savedItem.fishId);
+                            if (!fishObj) return null;
+                            return {
+                                fish: fishObj,
+                                size: savedItem.size,
+                                price: savedItem.price
+                            };
+                        }).filter(Boolean);
+                    }
+
+                    window.updateHUD();
+                    if (window.state.currentWorld === 'RAD') {
+                        const promptDesc = document.querySelector('#cast-prompt p:nth-child(2)');
+                        if (promptDesc) promptDesc.innerText = '☢️ [방사능 바다] 최소 에픽 등급 이상 출현! 초고출력 낚싯대가 필요합니다.';
+                    }
+                    window.showToast('☁️ 이전 게임 데이터를 성공적으로 불러왔습니다!');
+                }
+
+                // 자동 저장 함수
+                let lastSavedJson = '';
+                async function saveProgress(force = false) {
+                    if (!auth.currentUser || !window.state) return;
+                    try {
+                        const st = window.state;
+                        const payload = {
+                            gold: st.gold,
+                            currentRodId: st.currentRod.id,
+                            ownedRods: st.ownedRods,
+                            ownedRelics: st.ownedRelics,
+                            equippedRelic: st.equippedRelic,
+                            codex: st.codex,
+                            raidTickets: st.raidTickets,
+                            unlockedRadWorld: st.unlockedRadWorld,
+                            currentWorld: st.currentWorld,
+                            inventory: st.inventory.map(item => ({
+                                fishId: item.fish.id,
+                                size: item.size,
+                                price: item.price
+                            })),
+                            updatedAt: Date.now()
+                        };
+                        const currentJson = JSON.stringify({ ...payload, updatedAt: 0 });
+                        if (!force && currentJson === lastSavedJson) return;
+                        lastSavedJson = currentJson;
+
+                        await setDoc(saveDocRef, payload);
+                    } catch (err) {
+                        console.error('Save failed:', err);
+                    }
+                }
+
+                window.triggerSave = () => saveProgress(true);
+
+                // 주기적 자동 저장 (2초마다 변경 감지 시 저장) 및 페이지 이탈 시 저장
+                setInterval(() => saveProgress(false), 2000);
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') {
+                        saveProgress(true);
+                    }
+                });
+            } catch (e) {
+                console.error('Cloud save init error:', e);
+            }
+        }
+
+        initCloudSave();
+    </script>
+</body>
+</html>
